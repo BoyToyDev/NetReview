@@ -24,7 +24,7 @@ public class Options {
 public class Result {
  public string ControlSummary="",RouteEvents="",DnsSummary="";public IncidentCard Card;
  public string Date="",Target="",State="",Stage="",Ip="",Network="",External="",Details="",Route="",Profile="",Session="",Event="",Comment="",Code="";
- public int DnsMs=-1,TcpMs=-1,TlsMs=-1; public string Gateway="";
+ public int DnsMs=-1,TcpMs=-1,TlsMs=-1; public string Gateway="",TlsEvents="";
  public int Ms,Loss=-1,Avg=-1;
  public long Id;
  public bool Ok,Known;
@@ -68,11 +68,14 @@ public class Store:IDisposable {
  public void Dispose(){if(db!=IntPtr.Zero){sqlite3_close(db);db=IntPtr.Zero;}}
 }
 public class Incident {
+ public static string Duration(TimeSpan value){
+  return (value.Days>0?value.Days+" дн. ":"")+value.ToString(@"hh\:mm\:ss");
+ }
  public int Bad,Good;public DateTime First,Last;public bool Down;
  public string Update(bool ok,Options o,DateTime now){
  if(!ok){Good=0;if(Bad++==0)First=now;if(!Down && Bad>=o.Fail){Down=true;Last=now;return "Сбой с "+First.ToLocalTime().ToString("HH:mm:ss");}
  if(Down && o.Repeat>0 && (now-Last).TotalMinutes>=o.Repeat){Last=now;return "Сбой продолжается с "+First.ToLocalTime().ToString("HH:mm:ss");}}
- else {if(!Down)Bad=0;if(++Good>=o.Recover && Down){Down=false;Bad=0;return "Восстановлено через "+(now-First).ToString(@"d\.hh\:mm\:ss");}}
+ else {if(!Down)Bad=0;if(++Good>=o.Recover && Down){Down=false;Bad=0;return "Восстановлено через "+Duration(now-First);}}
  return "";
  }
 }
@@ -125,7 +128,14 @@ public static class Probe { static Probe(){ServicePointManager.SecurityProtocol=
  if(o.Tls && u.Scheme=="https"){
  progress("TLS   проверка сертификата…");r.Stage="TLS";clock.Restart();
  string trust="";
- using(var ssl=new SslStream(client.GetStream(),false,(sender,leaf,chain,errors)=>{
+ var tlsLog=new List<string>();bool finished=false;
+ using(var ssl=new SslStream(new TlsObserver(client.GetStream(),(sent,name)=>{
+  lock(tlsLog){
+   if(finished)return;
+   string line="TLS   "+clock.ElapsedMilliseconds+" мс   "+(sent?"→ ":"← ")+name;
+   tlsLog.Add(line);progress(line);
+  }
+ }),false,(sender,leaf,chain,errors)=>{
   trust="Проверка Windows   "+(errors==SslPolicyErrors.None?"имя и цепочка подтверждены":errors.ToString());
   if(chain!=null)foreach(var element in chain.ChainElements.Cast<X509ChainElement>()){
    var certInfo=element.Certificate;
@@ -133,7 +143,11 @@ public static class Probe { static Probe(){ServicePointManager.SecurityProtocol=
    if(certInfo.NotAfter<DateTime.Now.AddDays(30))trust+=certInfo.NotAfter<DateTime.Now?"   Срок истёк":"   До истечения менее 30 дней";
   }
   return errors==SslPolicyErrors.None;
- })){try{await Limit(Auth(ssl,u.DnsSafeHost),o.Timeout,ct);}finally{if(trust!="")b.AppendLine(trust);}
+ })){try{await Limit(Auth(ssl,u.DnsSafeHost),o.Timeout,ct);}finally{
+  lock(tlsLog){finished=true;r.TlsEvents=String.Join("\r\n",tlsLog);}
+  if(r.TlsEvents!="")b.AppendLine(r.TlsEvents);
+  if(trust!="")b.AppendLine(trust);
+ }
  r.TlsMs=(int)clock.ElapsedMilliseconds;
  r.TlsConnected=true;progress("TLS   "+ssl.SslProtocol+"   "+clock.ElapsedMilliseconds+" мс");var cert=new X509Certificate2(ssl.RemoteCertificate);
  b.AppendLine("TLS   "+ssl.SslProtocol+"   "+clock.ElapsedMilliseconds+" мс\r\n"+cert.Subject+"\r\nИздатель   "+cert.Issuer+"\r\nДействует до "+cert.NotAfter.ToString("dd.MM.yyyy")+"   ("+(int)(cert.NotAfter-DateTime.Now).TotalDays+" дн.)");}

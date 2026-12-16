@@ -4,7 +4,7 @@ using System.Linq;
 using System.Threading;
 public partial class App{
  void Test(){
- AssessmentTests.Run();Tests14();Tests15();Tests16();
+ AssessmentTests.Run();Tests14();Tests15();Tests16();Tests17();
   w.Width=1160;w.Height=760;var panel=(System.Windows.FrameworkElement)w.Content;
  Action<string> snapshot=name=>{ panel.Measure(new System.Windows.Size(1160,760));panel.Arrange(new System.Windows.Rect(0,0,1160,760));panel.UpdateLayout();
  var image=new System.Windows.Media.Imaging.RenderTargetBitmap(1160,760,96,96,System.Windows.Media.PixelFormats.Pbgra32);
@@ -38,7 +38,7 @@ public partial class App{
  var route=new Route();System.Threading.Tasks.Task.Run(()=>route.Run(new Uri("https://127.0.0.1"),o,false,s=>{},CancellationToken.None,()=>false)).GetAwaiter().GetResult();
  if(route.Rounds!=2)throw new Exception(route.Body);
   string tmp=Path.Combine(Path.GetTempPath(),"NR-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(tmp);
- var set=new Options{CheckLan=false,Target="http://127.0.0.1",Database=Path.Combine(tmp,"history.db"),Folder=tmp,Db=true,Auto=true,Notify=false,Period=5,Hops=2,Timeout=500,Count=1,Tls=false,Mode=2};
+ var set=new Options{CheckLan=false,Target="http://127.0.0.1",Database=Path.Combine(tmp,"history.db"),Folder=tmp,Db=false,Auto=true,Notify=false,Period=5,Hops=2,Timeout=500,Count=1,Tls=false,Mode=2};
  Apply(set);
  Action waitOther=()=>{var f=new System.Windows.Threading.DispatcherFrame();var tick=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(60)};var sw=System.Diagnostics.Stopwatch.StartNew();tick.Tick+=(x,y)=>{if(other==null||sw.ElapsedMilliseconds>4000){tick.Stop();f.Continue=false;}};tick.Start();System.Windows.Threading.Dispatcher.PushFrame(f);if(other!=null)throw new Exception("tool timeout");};
  Tab(2);StartRoute(false);waitOther();if(Page!=2||!Box("Mtr").Text.Contains("127.0.0.1"))throw new Exception("tracert");
@@ -51,6 +51,7 @@ public partial class App{
  timer.Tick+=(sender,args)=>{if((DateTime.Now-begin).TotalSeconds>8)Stop();if(stop==null||(DateTime.Now-begin).TotalSeconds>14){timer.Stop();frame.Continue=false;}};
  timer.Start();Launch();Pause();if(!paused)throw new Exception("pause");Pause();System.Windows.Threading.Dispatcher.PushFrame(frame);
  Refresh();
+ if(On("Db"))throw new Exception("Manual save option changed");
  if(saved.Count<2||targets.First().Path.Rounds<2||Directory.GetFiles(tmp,"*.html").Length<2)throw new Exception("monitor "+saved.Count+" "+targets.First().Path.Rounds+" "+Box("Events").Text);
   if(Data.Read<Result>(Data.Export(saved[0],"JSON")).Session!=saved[0].Session)throw new Exception("JSON");
  if(saved.All(v=>v.Stage=="TCP"&&!v.Ok)&&saved.Count(v=>v.Event.StartsWith("Сбой с"))!=1)throw new Exception("no event");

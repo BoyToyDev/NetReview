@@ -40,7 +40,7 @@ public partial class App {
  void Files(){
  Click("Save",()=>{if(last==null)throw new Exception("Нет результата.");using(var db=new Store(dbpath))db.Save(last);Label("Status","Записано в историю");});
  Click("Export",()=>Export(last));Click("Copy",()=>Clipboard.SetText(Box("Details").Text));
- Click("History",()=>Tab(5));Click("Refresh",Refresh);Click("HistoryStats",ShowStats);Click("Delete",()=>Delete(false));Click("Clear",()=>Delete(true));
+ Click("History",()=>Tab(5));Click("Refresh",Refresh);Click("HistoryStats",ShowStats);Click("Outages",Outages);Click("Delete",()=>Delete(false));Click("Clear",()=>Delete(true));
  Get<TabControl>("Tabs").SelectionChanged+=(s,e)=>{if(e.OriginalSource==s&&Get<TabControl>("Tabs").SelectedIndex==5)Safe(Refresh);};
  Box("Search").TextChanged+=(s,e)=>FilterHistory();
  Click("View",()=>OpenRecord(Selected().First()));Grid.MouseDoubleClick+=(s,e)=>Safe(()=>OpenRecord(Selected().First()));
@@ -66,9 +66,29 @@ public partial class App {
  string Has(string file){return File.Exists(Path.Combine(Environment.SystemDirectory,file))?"обнаружен":"не найден";}
  void Analyze(){Analyze(false);}
  async void Analyze(bool fresh){
- var a=Box("A").Text.Trim('"',' ');var b=Box("B").Text.Trim('"',' ');var filter=Box("Filter").Text.Trim();bool subs=On("Subs");var btn=Get<Button>("Analyze");btn.IsEnabled=false;Box("Pcap").Text="Чтение…";
- var dump=new Dump();try{Box("Pcap").Text=await Task.Run(()=>{string first=dump.Read(a,filter,subs);if(b=="")return first;string second=new Dump().Read(b,filter,subs);return "СРАВНЕНИЕ   A / B\r\n"+String.Join("\r\n",first.Split('\n').Take(2))+"\r\n"+String.Join("\r\n",second.Split('\n').Take(2))+"\r\n\r\n"+first+"\r\n\r\n"+second;});if(fresh)Label("CaptureNote",captureStatus+"   •   "+(dump.FrameCount==0?"Нет кадров для анализа.":"Кадров: "+dump.FrameCount));}
- catch(Exception e){Box("Pcap").Text=e.GetBaseException().Message;}finally{btn.IsEnabled=true;}}
+ if(reading||standalone||recording&&!fresh)return;
+ var a=Box("A").Text.Trim('"',' ');var b=Box("B").Text.Trim('"',' ');var filter=Box("Filter").Text.Trim();bool subs=On("Subs");
+ if(a==""){Label("CaptureNote","Выберите файл A.");return;}
+ reading=true;LockWire();Box("Pcap").Text="Чтение…";
+ if(!fresh){ownFlow=null;WireRefresh(new List<WireFlow>(),"Чтение файла…");}
+ var dump=new Dump();var second=new Dump();
+ try{
+  string body=await Task.Run(()=>{
+   string first=dump.Read(a,filter,subs);if(b=="")return first;
+   string next=second.Read(b,filter,subs);
+   return "СРАВНЕНИЕ   A / B\r\n"+String.Join("\r\n",first.Split('\n').Take(3))+"\r\n"+String.Join("\r\n",next.Split('\n').Take(3))+"\r\n\r\n"+first+"\r\n\r\n"+next;
+  });
+  if(exit)return;
+  var flows=dump.Flows;foreach(var f in flows)f.Source="A";
+  foreach(var f in second.Flows)f.Source="B";flows.AddRange(second.Flows);
+
+  if(fresh&&ownFlow!=null)flows.Add(ownFlow);
+  Box("Pcap").Text=body;
+  var mode=(b==""?"Файл A":"Файлы A и B")+"   •   "+(dump.FrameCount+second.FrameCount)+" кадров   •   выберите соединение";
+  WireRefresh(flows,flows.Count==0?"Совпадений нет. Проверьте фильтр и полноту захвата.":mode);
+  if(flows.Count>0&&(!fresh||wireWindow!=null))WireOpen();
+  Label("CaptureNote",fresh?captureStatus+"   •   кадров "+dump.FrameCount:mode);
+ }catch(Exception e){Box("Pcap").Text=e.GetBaseException().Message;WireRefresh(new List<WireFlow>(),Box("Pcap").Text);}
+ finally{reading=false;LockWire();}
+ }
 }
-
-

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -85,7 +85,7 @@ public partial class App
     bool WindowsMode {get{return Get<ComboBox>("Engine").SelectedIndex==1;}}
     void Backend(){
         Get<ComboBox>("Adapter").IsEnabled=!WindowsMode;
-        Get<Button>("Record").IsEnabled=!recording&&File.Exists(WindowsMode?WindowsCapture.Program:Dumpcap);
+        Get<Button>("Record").IsEnabled=!standalone&&!reading&&!recording&&File.Exists(WindowsMode?WindowsCapture.Program:Dumpcap);
         Label("CaptureNote",WindowsMode?
             "Windows • все сетевые карты, первые 128 байт кадра, TCP/443 одного адреса. Нужны права администратора. Фильтруйте результат по IP.":
             File.Exists(Dumpcap)?"Выберите адаптер. Запись TCP/443 для одного IP, до 16 МиБ.":"dumpcap не найден. Выберите Windows PktMon.");
@@ -104,12 +104,12 @@ public partial class App
                     while(!process.HasExited){
                         if(ready.WaitOne(0)){
                             if(!sw.IsRunning)sw.Start();
-                            if(sample&&!manualEnd){sample=false;result=await Sample(addr,host);}
+                            if(sample&&!manualEnd){sample=false;result=await ObserveSite(addr,host);}
                             Label("CaptureNote","Windows PktMon   •   "+addr+"   •   осталось "+Math.Max(0,duration-(int)sw.Elapsed.TotalSeconds)+" с   "+result);
                         }
                         await Task.Delay(200);
                     }
-                    if(process.ExitCode!=0){Label("CaptureNote","PktMon • запись не завершена.");return;}
+                    if(process.ExitCode!=0){WireRefresh(shown,"PktMon • запись не завершена.");Label("CaptureNote","PktMon • запись не завершена.");return;}
                     var source=Path.Combine(folder,"session.pcapng");
                     File.Copy(source,dest,false);
                     captureStatus="PktMon • первые 128 байт кадра. "+result;

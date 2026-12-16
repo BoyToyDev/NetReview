@@ -63,10 +63,11 @@ public partial class App {
 
  return o;}
  class MonitorItem {
- public Series Series=new Series();public Result LastGood;public IncidentCard Pending;public List<string> Changes=new List<string>();public Uri U;public Route Path=new Route();public Incident Detector=new Incident();public List<Result> Items=new List<Result>();public DateTime Next,LastIp;public string Journal="",Marker="",Ext="",Route="",Session=Guid.NewGuid().ToString("N");public int Total,Good;public bool Poor;public Queue<int> Losses=new Queue<int>();
+ public Series Series=new Series();public Result LastGood;public IncidentCard Pending;public List<string> Changes=new List<string>();public Uri U;public Route Path=new Route();public Incident Detector=new Incident();public List<Result> Items=new List<Result>();public DateTime Next,LastIp;public string Journal="",Marker="",Ext="",Route="",Session=Guid.NewGuid().ToString("N");public int Total,Good;public bool Poor,DbFailed;public Queue<int> Losses=new Queue<int>();
  public Result Latest{get{return Items.LastOrDefault();}}
  }
  MonitorItem Current(){int i=Get<ComboBox>("Select").SelectedIndex;return i<0||i>=targets.Count?null:targets[i];}
+ bool restoreDb;
  void Start(){
  if(stop!=null)return;cfg=Read();bool live=On("Live");if(live){cfg.Tcp=true;cfg.Web=true;Get<CheckBox>("Tcp").IsChecked=true;Get<CheckBox>("Web").IsChecked=true;}if(live){cfg.Route=true;cfg.Trace=false;Get<CheckBox>("Route").IsChecked=true;Get<CheckBox>("Trace").IsChecked=false;}
  var urls=cfg.Target.Split(new[]{';'},StringSplitOptions.RemoveEmptyEntries).Select(Probe.Parse).Distinct().ToList();
@@ -74,9 +75,13 @@ public partial class App {
  if(!(cfg.Dns||cfg.Echo||cfg.Web||cfg.Route||cfg.Tcp||cfg.Tls))throw new Exception("Выберите проверку.");
  if(live&&!(cfg.Web||cfg.Tcp))throw new Exception("Для мониторинга выберите HTTP или TCP.");
  cfg.Target=String.Join("; ",urls.Select(u=>u.GetLeftPart(UriPartial.Path)));
+ Get<CheckBox>("Db").Content="Записывать в историю";restoreDb=live&&!cfg.Db;
+ if(live){
+  cfg.Db=true;Get<CheckBox>("Db").IsChecked=true;Get<CheckBox>("Db").IsEnabled=false;
+ }
  Remember(urls);targets=urls.Select(u=>new MonitorItem{U=u}).ToList();last=null;
  timeline.Clear();cards.Clear();CurrentEvents();ShowPath(null);foreach(var t in targets)t.Path.Changed=line=>UI(()=>RouteChanged(t,line));var list=Get<ComboBox>("Select");list.ItemsSource=targets.Select(t=>t.U.GetLeftPart(UriPartial.Path)).ToList();Get<ComboBox>("RouteSelect").ItemsSource=list.ItemsSource;list.SelectedIndex=0;Get<ComboBox>("RouteSelect").SelectedIndex=0;
- paused=false;Get<Button>("Pause").Content="Пауза";Box("Events").Clear();Box("Details").Text="Идёт проверка…";Box("Mtr").Clear();Get<TextBlock>("Summary").SetResourceReference(TextBlock.ForegroundProperty,"Strong");Label("PeriodLabel","Ожидание первого измерения");Label("Summary","Выполняется диагностика");Label("Status",live?"Наблюдение запущено":"Начало проверки");
+ paused=false;Get<Button>("Pause").Content="Пауза";Box("Events").Clear();Box("Details").Text="Идёт проверка…";Box("Mtr").Clear();Get<TextBlock>("Summary").SetResourceReference(TextBlock.ForegroundProperty,"Strong");Label("PeriodLabel","Ожидание первого измерения");Label("Summary","Выполняется диагностика");Label("Status",live?"Наблюдение • автоматическая запись в SQLite":"Начало проверки");
  stop=new CancellationTokenSource();if(live&&cfg.Duration>0)stop.CancelAfter(TimeSpan.FromMinutes(Math.Min(cfg.Duration,30000)));
  Get<Button>("Run").IsEnabled=false;Get<Button>("Stop").IsEnabled=true;Get<CheckBox>("Live").IsEnabled=false;
  Busy();IconState("blue","Идёт проверка");if(live)Tab(1);else Tab(0);
@@ -84,7 +89,7 @@ public partial class App {
  async void RunAll(bool live,string token,CancellationToken ct){
  try{await Task.WhenAll(targets.Select(t=>Monitor(t,live,token,ct)));}
  catch(OperationCanceledException){}catch(Exception e){if(!exit)Error(e);}
- finally{if(!exit){stop.Dispose();stop=null;Busy();Get<Button>("Run").IsEnabled=true;Get<Button>("Stop").IsEnabled=false;Get<CheckBox>("Live").IsEnabled=true;Label("Status",(ct.IsCancellationRequested?"Проверка остановлена":"Проверка завершена")+"   ·   "+DateTime.Now.ToString("HH:mm:ss"));IconState("gray","Мониторинг остановлен");Paint();}}}
+ finally{if(!exit){stop.Dispose();stop=null;Busy();Get<Button>("Run").IsEnabled=true;Get<Button>("Stop").IsEnabled=false;Get<CheckBox>("Live").IsEnabled=true;Get<CheckBox>("Db").IsEnabled=true;if(restoreDb)Get<CheckBox>("Db").IsChecked=false;Label("Status",(ct.IsCancellationRequested?"Проверка остановлена":"Проверка завершена")+"   ·   "+DateTime.Now.ToString("HH:mm:ss"));IconState("gray","Мониторинг остановлен");Paint();}}}
  async Task Monitor(MonitorItem t,bool live,string token,CancellationToken ct){
  var o=cfg;var prof=Data.Json(o);
  using(var child=CancellationTokenSource.CreateLinkedTokenSource(ct)){
@@ -128,7 +133,14 @@ public partial class App {
  Log(t.U.Host+"   "+r.State+"   "+r.Stage+"   "+r.Code+"    "+r.Ms+" мс   "+r.Event);
  if(t==Current()){Paint();Label("Status",live?"Наблюдение • следующая проверка "+t.Next.ToLocalTime().ToString("HH:mm:ss"):"Измерение завершено");}
  UpdateIcon();
- if(o.Db)try{using(var db=new Store(Data.Full(o.Database)))db.Save(r);}catch(Exception e){o.Db=false;Log("Запись в БД выключена: "+e.Message);Label("Status","Ошибка БД • см. журнал");}
+ if(o.Db)try{
+  using(var db=new Store(Data.Full(o.Database)))db.Save(r);
+  if(t.DbFailed){Log("Запись в SQLite возобновлена");t.DbFailed=false;Get<CheckBox>("Db").Content="Записывать в историю";}
+ }catch(Exception e){
+  if(!live)o.Db=false;
+  if(!t.DbFailed){Log("Ошибка записи SQLite • "+e.Message);if(live)Notify("NetReview • ошибка истории","Не удалось записать замер. Проверьте путь и права на папку базы.");}
+  t.DbFailed=true;Get<CheckBox>("Db").Content="Ошибка записи в историю";Label("Status","Ошибка БД • см. журнал");
+ }
  if(o.Auto)try{WriteReport(r,o);}catch(Exception e){o.Auto=false;Log("Экспорт отключён: "+e.Message);Label("Status","Ошибка экспорта • см. журнал");}
  if(!live)break;
  }while(live);
