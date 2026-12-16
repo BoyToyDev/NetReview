@@ -35,7 +35,7 @@ public partial class App {
  void Controls(){
  Click("StartLive",StartLive);Click("PauseLive",Pause);Click("CancelLive",CancelAll);
  Click("RouteOnce",()=>StartRoute(false));Click("RouteRun",()=>StartRoute(true));Click("CancelRoute",CancelAll);Click("PauseRoute",Pause);
- foreach(var key in new[]{"Dns","Ping","Tls","Http","Net","Port"})Click("Tool"+key,()=>Tool(key));
+ foreach(var key in new[]{"Dns","Ping","Tls","Http","Net","Port","Families"})Click("Tool"+key,()=>Tool(key));
  Click("ToolCopy",()=>Clipboard.SetText(Box("ToolLog").Text));Click("ToolCancel",CancelAll);
  Get<ComboBox>("RouteSelect").SelectionChanged+=(s,e)=>{int i=Get<ComboBox>("RouteSelect").SelectedIndex;if(i>=0&&!routeOnly)Get<ComboBox>("Select").SelectedIndex=i;};
  Get<ComboBox>("Select").SelectionChanged+=(s,e)=>{if(!routeOnly)Get<ComboBox>("RouteSelect").SelectedIndex=Get<ComboBox>("Select").SelectedIndex;};
@@ -49,7 +49,7 @@ public partial class App {
  Get<ComboBox>("Select").Visibility=targets.Count>0?Visibility.Visible:Visibility.Collapsed;
  Get<ComboBox>("RouteSelect").Visibility=targets.Count>0||routeOnly?Visibility.Visible:Visibility.Collapsed;
  Get<TextBlock>("RouteLabel").Visibility=Get<ComboBox>("RouteSelect").Visibility;
- foreach(var k in new[]{"Run","StartLive","RouteOnce","RouteRun","ToolDns","ToolPing","ToolTls","ToolHttp","ToolNet","ToolPort"})Get<Button>(k).IsEnabled=!active;
+ foreach(var k in new[]{"Run","StartLive","RouteOnce","RouteRun","ToolDns","ToolPing","ToolTls","ToolHttp","ToolNet","ToolPort","ToolFamilies"})Get<Button>(k).IsEnabled=!active;
  Get<Button>("Stop").IsEnabled=active;Get<Button>("Pause").IsEnabled=live||routeOnly;
  Get<Button>("Run").Content=Page==1?"Начать наблюдение":Page==2?"Начать MTR":Page==3?"Проверить TCP":"Начать проверку";
  Get<Button>("CancelLive").IsEnabled=live;Get<Button>("PauseLive").IsEnabled=live;
@@ -91,7 +91,7 @@ public partial class App {
  other=new CancellationTokenSource();var ct=other.Token;Busy();Label("Status","Запущена проверка • "+u.Host);
  try{
  log.Text=u.Host+"   •   "+DateTime.Now.ToString("HH:mm:ss")+"\r\n";
- if(key=="Dns"){RefreshLog(log,log.Text+"Системный запрос…\r\n");RefreshLog(log,log.Text+await Task.Run(()=>DnsDetails.Read(u.DnsSafeHost,true,o.Timeout,ct),ct));RefreshLog(log,log.Text+"\r\nПроверка выполнена.");}else if(key=="Port"){
+ if(key=="Families"){RefreshLog(log,log.Text+await Task.Run(()=>Families(u,o.Timeout,ct)));}else if(key=="Dns"){RefreshLog(log,log.Text+"Системный запрос…\r\n");RefreshLog(log,log.Text+await Task.Run(()=>DnsDetails.Read(u.DnsSafeHost,true,o.Timeout,ct),ct));RefreshLog(log,log.Text+"\r\nПроверка выполнена.");}else if(key=="Port"){
  var sw=Stopwatch.StartNew();RefreshLog(log,log.Text+"TCP   "+u.Host+":"+port+"   подключение…\r\n");
  using(var socket=new TcpClient()){
  var connect=socket.ConnectAsync(u.DnsSafeHost,port);if(await Task.WhenAny(connect,Task.Delay(o.Timeout,ct))!=connect){ct.ThrowIfCancellationRequested();throw new TimeoutException("Ответ не получен за "+o.Timeout+" мс. Причина неизвестна.");}await connect;

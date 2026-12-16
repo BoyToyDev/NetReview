@@ -4,7 +4,7 @@ using System.Linq;
 using System.Threading;
 public partial class App{
  void Test(){
- AssessmentTests.Run();Tests14();
+ AssessmentTests.Run();Tests14();Tests15();
   w.Width=1160;w.Height=760;var panel=(System.Windows.FrameworkElement)w.Content;
  Action<string> snapshot=name=>{ panel.Measure(new System.Windows.Size(1160,760));panel.Arrange(new System.Windows.Rect(0,0,1160,760));panel.UpdateLayout();
  var image=new System.Windows.Media.Imaging.RenderTargetBitmap(1160,760,96,96,System.Windows.Media.PixelFormats.Pbgra32);
@@ -22,7 +22,8 @@ public partial class App{
  Box("Target").Text="example.org";
  Label("Summary","Пример   /   Превышено время ожидания TLS");
  Box("Details").Text=sample.Report();
- snapshot("example");
+ ColorResult(sample);snapshot("example");
+ Tab(9);Box("Adapters").Text="Ethernet   •   1000 Мбит/с\r\nIP   192.0.2.20     Шлюз   192.0.2.1\r\n↓ 4,5 Мбит/с    ↑ 2,5 Мбит/с";snapshot("network-demo");
  Demo14(snapshot);
  Tab(0);
  Box("Target").Clear();
@@ -37,12 +38,12 @@ public partial class App{
  var route=new Route();System.Threading.Tasks.Task.Run(()=>route.Run(new Uri("https://127.0.0.1"),o,false,s=>{},CancellationToken.None,()=>false)).GetAwaiter().GetResult();
  if(route.Rounds!=2)throw new Exception(route.Body);
   string tmp=Path.Combine(Path.GetTempPath(),"NR-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(tmp);
- var set=new Options{Target="http://127.0.0.1",Database=Path.Combine(tmp,"history.db"),Folder=tmp,Db=true,Auto=true,Notify=false,Period=5,Hops=2,Timeout=500,Count=1,Tls=false,Mode=2};
+ var set=new Options{CheckLan=false,Target="http://127.0.0.1",Database=Path.Combine(tmp,"history.db"),Folder=tmp,Db=true,Auto=true,Notify=false,Period=5,Hops=2,Timeout=500,Count=1,Tls=false,Mode=2};
  Apply(set);
  Action waitOther=()=>{var f=new System.Windows.Threading.DispatcherFrame();var tick=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(60)};var sw=System.Diagnostics.Stopwatch.StartNew();tick.Tick+=(x,y)=>{if(other==null||sw.ElapsedMilliseconds>4000){tick.Stop();f.Continue=false;}};tick.Start();System.Windows.Threading.Dispatcher.PushFrame(f);if(other!=null)throw new Exception("tool timeout");};
  Tab(2);StartRoute(false);waitOther();if(Page!=2||!Box("Mtr").Text.Contains("127.0.0.1"))throw new Exception("tracert");
  StartRoute(true);Pause();if(!routePaused)throw new Exception("pause route");Pause();CancelAll();waitOther();
- Tab(3);Tool("Dns");waitOther();if(!Box("ToolLog").Text.Contains("Указан IP"))throw new Exception("DNS");
+ Tab(3);Tool("Families");waitOther();if(!Box("ToolLog").Text.Contains("IPv6   нет адреса"))throw new Exception("family");Tool("Dns");waitOther();if(!Box("ToolLog").Text.Contains("Указан IP"))throw new Exception("DNS");
  Tool("Ping");waitOther();if(!Box("ToolLog").Text.Contains("ICMP"))throw new Exception("ping");
  Box("Port").Text="80";Tool("Port");waitOther();if(Box("ToolLog").Text.Length<30)throw new Exception("tcp");
  Tab(1);

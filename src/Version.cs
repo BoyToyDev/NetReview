@@ -1,5 +1,6 @@
 ﻿using System.Reflection;
 [assembly: AssemblyTitle("NetReview")]
 [assembly: AssemblyProduct("NetReview")]
-[assembly: AssemblyVersion("1.4.1.0")]
-[assembly: AssemblyFileVersion("1.4.1.0")]
+[assembly: AssemblyCopyright("Copyright © 2026 BoyToyDev")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]

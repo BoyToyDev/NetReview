@@ -60,6 +60,6 @@ public static class Explain {
  }
  public static string Report(Result r,bool includeFindings=true){
  return "NetReview    "+r.Date+"    "+r.Target+"\r\n"+r.State+"   ·   "+r.Stage+"   "+r.Code+"    "+r.Ms+" мс"+
- Section("Событие",r.Event)+Section("Комментарий",r.Comment)+Section("Вывод",r.Conclusion)+(includeFindings?Section("Оценка причин",Assessment.Text(r)):"")+"\r\n\r\n"+Parts(r.Details)+Section("Подробности DNS",r.DnsSummary)+Section("Контрольные сайты",r.ControlSummary)+Section("Изменения маршрута",r.RouteEvents)+Section("Инцидент",r.Card==null?"":r.Card.Text())+Section("Маршрут и потери",r.Route)+Section("Внешняя сеть",r.External)+Section("Система и адаптеры",r.Network);
+ Section("Событие",r.Event)+Section("Комментарий",r.Comment)+Section("Вывод",r.Conclusion)+(includeFindings?Section("Оценка причин",Assessment.Text(r)):"")+"\r\n\r\n"+Parts(r.Details)+Section("Подробности DNS",r.DnsSummary)+Section("Контрольные сайты",r.ControlSummary)+Section("Изменения маршрута",r.RouteEvents)+Section("Инцидент",r.Card==null?"":r.Card.Text())+Section("Маршрут и потери",r.Route)+Section("Внешняя сеть",r.External)+Section("Шлюзы",r.Gateway)+Section("Система и адаптеры",r.Network);
  }
 }

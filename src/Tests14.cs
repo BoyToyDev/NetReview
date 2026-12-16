@@ -17,6 +17,9 @@ public partial class App
         ShowPath(path);snapshot("route-demo");ShowPath(null);Box("Mtr").Clear();
         var start=new DateTime(2026,12,16,10,15,0,DateTimeKind.Local);
         var card=new IncidentCard{Key="demo",Start=start,Latest=start.AddMinutes(2),End=start.AddMinutes(2),Site="https://example.org",Address="192.0.2.80",Stage="TLS",Failed=3,FirstError="Согласование TLS не завершилось за 3500 мс."};
+        card.Before=new Snapshot{Date="2026-12-16 10:14:30",Ip="192.0.2.80",Dns="7 мс",Ping="1/1",Tcp="20 мс",Tls="45 мс",Http="200"};
+        card.Failure=new Snapshot{Date="2026-12-16 10:15:00",Ip="192.0.2.80",Dns="8 мс",Ping="1/1",Tcp="21 мс",Tls="Тайм-аут",Http="—"};
+        card.After=new Snapshot{Date="2026-12-16 10:17:00",Ip="192.0.2.80",Dns="9 мс",Ping="1/1",Tcp="20 мс",Tls="43 мс",Http="200"};
         cards.Add(card.Key,card);
         string[] stages={"TLS","Контроль","MTR","HTTP"};
         string[] events={"Истекло время ожидания","Доступны 2 сайта из 2","Узел 2   192.0.2.4 → 192.0.2.5","HTTP 200   •   восстановлено"};
@@ -46,6 +49,7 @@ public partial class App
             StepCard(item,r,at,down);
             at=at.AddSeconds(30);
         }
+        if(r.Card==null||r.Card.Before==null||r.Card.Failure==null||r.Card.After==null||!r.Card.Text().Contains("Сравнение замеров"))throw new Exception("Incident snapshots");
         if(r.Card==null||r.Card.Failed!=2||(r.Card.End-r.Card.Start).TotalSeconds!=90||item.Pending!=null)throw new Exception("Incident lifetime");
         foreach(var fmt in new[]{"HTML","TXT","CSV","JSON"}){
             var data=Data.Export(r,fmt);

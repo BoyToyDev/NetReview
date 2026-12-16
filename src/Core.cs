@@ -15,7 +15,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Net.Security;
 
 public class Options {
- public bool UseControls=false, RichDns=false; public string GroupName="Контроль", ControlUrls="";
+ public bool Updates=false,RememberSites=false,CheckLan=true; public bool UseControls=false, RichDns=false; public string GroupName="Контроль", ControlUrls="";
  public string Target="", Folder="reports", Database="NetReview.db", Extra="", Expected="";
  public bool Dns=true, Echo=true, Web=true, Route=true, Db=false, Auto=false, Notify=true, Sound=false, Min=true, Close=true, Ip=false, Trace=false, Tcp=true, Tls=true;
  public int Theme=0;public int Period=30, Count=20, Timeout=3500, Fail=2, Recover=2, Hops=30, Speed=1, Loss=10, Delay=250, Repeat=15, Duration=0, Mode=1;
@@ -24,6 +24,7 @@ public class Options {
 public class Result {
  public string ControlSummary="",RouteEvents="",DnsSummary="";public IncidentCard Card;
  public string Date="",Target="",State="",Stage="",Ip="",Network="",External="",Details="",Route="",Profile="",Session="",Event="",Comment="",Code="";
+ public int DnsMs=-1,TcpMs=-1,TlsMs=-1; public string Gateway="";
  public int Ms,Loss=-1,Avg=-1;
  public long Id;
  public bool Ok,Known;
@@ -99,15 +100,15 @@ public static class Probe { static Probe(){ServicePointManager.SecurityProtocol=
  }catch{ct.ThrowIfCancellationRequested();return ip==null?"Внешний IP недоступен":ip+"  ·  ASN не определён";}}
  public static async Task<T> Limit<T>(Task<T> t,int ms,CancellationToken ct){
  if(await Task.WhenAny(t,Task.Delay(ms,ct))!=t){ct.ThrowIfCancellationRequested();throw new TimeoutException("Нет ответа за "+ms+" мс");}return await t;}
- public static async Task<Result> Test(Uri u,Options o,int count,CancellationToken ct,Action<string> progress=null){
+ public static async Task<Result> Test(Uri u,Options o,int count,CancellationToken ct,Action<string> progress=null,IPAddress fixedIp=null){
  var r=new Result{Date=DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz"),Target=u.GetLeftPart(UriPartial.Path),Stage="DNS",Known=true};
  IPAddress literal;r.LiteralIp=IPAddress.TryParse(u.DnsSafeHost,out literal);r.WebRequested=o.Web;r.TlsRequested=o.Tls&&u.Scheme=="https";if(progress==null)progress=x=>{};var b=new StringBuilder();var clock=Stopwatch.StartNew();
  try{
- progress("DNS   разрешение имени…");var ips=await Limit(Dns.GetHostAddressesAsync(u.DnsSafeHost),o.Timeout,ct);
+ progress("DNS   разрешение имени…");var ips=fixedIp==null?await Limit(Dns.GetHostAddressesAsync(u.DnsSafeHost),o.Timeout,ct):new[]{fixedIp};r.DnsMs=(int)clock.ElapsedMilliseconds;
  if(ips.Length==0)throw new Exception("Нет адресов");
  var ip=ips.FirstOrDefault(a=>a.AddressFamily==AddressFamily.InterNetwork)??ips.First();
  r.Ip=ip.ToString();
- if(o.Dns)b.AppendLine("DNS   "+clock.ElapsedMilliseconds+" мс   "+String.Join("  ",ips.Select(a=>a.ToString())));
+ if(o.Dns&&fixedIp==null)b.AppendLine("DNS   "+clock.ElapsedMilliseconds+" мс   "+String.Join("  ",ips.Select(a=>a.ToString())));
  progress("DNS   "+ip);if(o.Echo){r.Stage="ICMP";
  int ok=0;var times=new List<long>();
  using(var ping=new Ping())for(int i=0;i<count;i++){ct.ThrowIfCancellationRequested();string repText="нет ответа";try{r.PingSent++;var rep=await ping.SendPingAsync(ip,Math.Min(o.Timeout,1500));if(rep.Status==IPStatus.Success){repText=rep.RoundtripTime+" мс";times.Add(rep.RoundtripTime);ok++;}}catch(PingException){break;}progress("Ping   "+(i+1)+"/"+count+"   "+repText);if(i<count-1)await Task.Delay(250,ct);}
@@ -120,10 +121,20 @@ public static class Probe { static Probe(){ServicePointManager.SecurityProtocol=
  progress("TCP   подключение к "+ip+":"+u.Port);r.Stage="TCP";clock.Restart();
  using(var client=new TcpClient(ip.AddressFamily)){
  await Limit(Connect(client,ip,u.Port),o.Timeout,ct);
- r.TcpConnected=true;progress("TCP   подключено за "+clock.ElapsedMilliseconds+" мс");b.AppendLine("TCP   "+ip+"  ·  "+u.Port+"   подключено за "+clock.ElapsedMilliseconds+" мс");
+ r.TcpMs=(int)clock.ElapsedMilliseconds;r.TcpConnected=true;progress("TCP   подключено за "+clock.ElapsedMilliseconds+" мс");b.AppendLine("TCP   "+ip+"  ·  "+u.Port+"   подключено за "+clock.ElapsedMilliseconds+" мс");
  if(o.Tls && u.Scheme=="https"){
  progress("TLS   проверка сертификата…");r.Stage="TLS";clock.Restart();
- using(var ssl=new SslStream(client.GetStream(),false)){await Limit(Auth(ssl,u.DnsSafeHost),o.Timeout,ct);
+ string trust="";
+ using(var ssl=new SslStream(client.GetStream(),false,(sender,leaf,chain,errors)=>{
+  trust="Проверка Windows   "+(errors==SslPolicyErrors.None?"имя и цепочка подтверждены":errors.ToString());
+  if(chain!=null)foreach(var element in chain.ChainElements.Cast<X509ChainElement>()){
+   var certInfo=element.Certificate;
+   trust+="\r\n  • "+certInfo.GetNameInfo(X509NameType.SimpleName,false)+"   до "+certInfo.NotAfter.ToString("dd.MM.yyyy")+"   "+String.Join(", ",element.ChainElementStatus.Select(x=>x.Status.ToString()));
+   if(certInfo.NotAfter<DateTime.Now.AddDays(30))trust+=certInfo.NotAfter<DateTime.Now?"   Срок истёк":"   До истечения менее 30 дней";
+  }
+  return errors==SslPolicyErrors.None;
+ })){try{await Limit(Auth(ssl,u.DnsSafeHost),o.Timeout,ct);}finally{if(trust!="")b.AppendLine(trust);}
+ r.TlsMs=(int)clock.ElapsedMilliseconds;
  r.TlsConnected=true;progress("TLS   "+ssl.SslProtocol+"   "+clock.ElapsedMilliseconds+" мс");var cert=new X509Certificate2(ssl.RemoteCertificate);
  b.AppendLine("TLS   "+ssl.SslProtocol+"   "+clock.ElapsedMilliseconds+" мс\r\n"+cert.Subject+"\r\nИздатель   "+cert.Issuer+"\r\nДействует до "+cert.NotAfter.ToString("dd.MM.yyyy")+"   ("+(int)(cert.NotAfter-DateTime.Now).TotalDays+" дн.)");}
  }}

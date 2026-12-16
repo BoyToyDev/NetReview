@@ -9,14 +9,14 @@ public class IncidentCard
 {
     public string Key="", Site="", Stage="", FirstError="", Address="", Control="", Note="", Changes="";
     public DateTime Start,Latest,End;
-    public int Failed;
+    public int Failed;public Snapshot Before,Failure,After;
     public string Text(){
         var duration=(End==default(DateTime)?Latest:End)-Start;
         return Site+"\r\n"+(End==default(DateTime)?"Восстановление не подтверждено":"Связь восстановлена")+
             "\r\nНачало   "+Start.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")+
             "\r\n"+(End==default(DateTime)?"Последний замер   ":"Подтверждено   ")+(End==default(DateTime)?Latest:End).ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")+
             "\r\nИнтервал   "+(duration.Days>0?duration.Days+" дн. ":"")+duration.ToString(@"hh\:mm\:ss")+"   •   ошибок "+Failed+
-            "\r\nЭтап   "+Stage+"   •   IP   "+Address+Explain.Section("Первый сбой",FirstError)+Explain.Section("Контрольные сайты",Control)+Explain.Section("Изменения",Changes)+Explain.Section("Заметки",Note);
+            "\r\nЭтап   "+Stage+"   •   IP   "+Address+Explain.Section("Первый сбой",FirstError)+Explain.Section("Сравнение замеров",Snapshot.Compare(Before,Failure,After))+Explain.Section("Контрольные сайты",Control)+Explain.Section("Изменения",Changes)+Explain.Section("Заметки",Note);
     }
     public override string ToString(){return Start.ToLocalTime().ToString("dd.MM HH:mm:ss")+"   "+Site+"   "+(End==default(DateTime)?"• нет подтверждения":"• восстановлено");}
 }
@@ -62,16 +62,17 @@ public partial class App
     void CurrentEvents(){fromHistory=false;Box("EventFilter").IsEnabled=true;ShowCases(cards.Values);ShowEvents();Label("EventMode","Текущий запуск • до 600 последних совпадений");}
     static void StepCard(MonitorItem t,Result r,DateTime at,bool wasDown){
         if(!r.Ok){
-            if(t.Pending==null)t.Pending=new IncidentCard{Key=Guid.NewGuid().ToString("N"),Site=r.Target,Start=at,Address=r.Ip,FirstError=r.Conclusion,Stage=r.Stage,Control=r.ControlSummary};
+            if(t.Pending==null)t.Pending=new IncidentCard{Before=Snapshot.Take(t.LastGood),Failure=Snapshot.Take(r),Key=Guid.NewGuid().ToString("N"),Site=r.Target,Start=at,Address=r.Ip,FirstError=r.Conclusion,Stage=r.Stage,Control=r.ControlSummary};
             t.Pending.Failed++;
         }
+        if(r.Ok&&!t.Detector.Down)t.LastGood=r;
         if(t.Pending==null)return;
         var c=t.Pending;c.Latest=at;
         if(!String.IsNullOrEmpty(r.RouteEvents))c.Changes=(c.Changes+"\r\n"+r.RouteEvents).Trim();
         if(c.Changes.Length>4000)c.Changes=c.Changes.Substring(c.Changes.Length-4000);
         if(!String.IsNullOrEmpty(r.Event))c.Note=(c.Note+"\r\n"+r.Event).Trim();
         if(c.Note.Length>2000)c.Note=c.Note.Substring(c.Note.Length-2000);
-        if(wasDown&&!t.Detector.Down)c.End=at;
+        if(wasDown&&!t.Detector.Down){c.End=at;c.After=Snapshot.Take(r);}
         if(t.Detector.Down||wasDown)r.Card=Data.Read<IncidentCard>(Data.Json(c));
         if(r.Ok&&!t.Detector.Down)t.Pending=null;
     }
@@ -129,7 +130,7 @@ public partial class App
         Get<Canvas>("HopGraph").SizeChanged+=(s,e)=>DrawRoute();
         Get<ComboBox>("Cases").SelectionChanged+=(s,e)=>{
             var c=Get<ComboBox>("Cases").SelectedItem as IncidentCard;
-            if(c!=null){selectedCase=c.Key;Box("Card").Text=c.Text();}};
+            if(c!=null){bool same=selectedCase==c.Key;selectedCase=c.Key;if(same)RefreshLog(Box("Card"),c.Text());else Box("Card").Text=c.Text();}};
         Click("SavedCases",CasesFromHistory);Click("ThisRun",CurrentEvents);
         Click("OpenCases",()=>{Tab(8);CurrentEvents();});
         Click("CopyCard",()=>System.Windows.Clipboard.SetText(Box("Card").Text));
