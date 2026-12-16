@@ -40,7 +40,7 @@ public partial class App {
  void Files(){
  Click("Save",()=>{if(last==null)throw new Exception("Нет результата.");using(var db=new Store(dbpath))db.Save(last);Label("Status","Записано в историю");});
  Click("Export",()=>Export(last));Click("Copy",()=>Clipboard.SetText(Box("Details").Text));
- Click("History",()=>Tab(5));Click("Refresh",Refresh);Click("Delete",()=>Delete(false));Click("Clear",()=>Delete(true));
+ Click("History",()=>Tab(5));Click("Refresh",Refresh);Click("HistoryStats",ShowStats);Click("Delete",()=>Delete(false));Click("Clear",()=>Delete(true));
  Get<TabControl>("Tabs").SelectionChanged+=(s,e)=>{if(e.OriginalSource==s&&Get<TabControl>("Tabs").SelectedIndex==5)Safe(Refresh);};
  Box("Search").TextChanged+=(s,e)=>FilterHistory();
  Click("View",()=>OpenRecord(Selected().First()));Grid.MouseDoubleClick+=(s,e)=>Safe(()=>OpenRecord(Selected().First()));

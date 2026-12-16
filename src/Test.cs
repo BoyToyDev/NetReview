@@ -4,7 +4,7 @@ using System.Linq;
 using System.Threading;
 public partial class App{
  void Test(){
- AssessmentTests.Run();Tests14();Tests15();
+ AssessmentTests.Run();Tests14();Tests15();Tests16();
   w.Width=1160;w.Height=760;var panel=(System.Windows.FrameworkElement)w.Content;
  Action<string> snapshot=name=>{ panel.Measure(new System.Windows.Size(1160,760));panel.Arrange(new System.Windows.Rect(0,0,1160,760));panel.UpdateLayout();
  var image=new System.Windows.Media.Imaging.RenderTargetBitmap(1160,760,96,96,System.Windows.Media.PixelFormats.Pbgra32);
