@@ -15,12 +15,14 @@ using System.Security.Cryptography.X509Certificates;
 using System.Net.Security;
 
 public class Options {
+ public bool UseControls=false, RichDns=false; public string GroupName="Контроль", ControlUrls="";
  public string Target="", Folder="reports", Database="NetReview.db", Extra="", Expected="";
  public bool Dns=true, Echo=true, Web=true, Route=true, Db=false, Auto=false, Notify=true, Sound=false, Min=true, Close=true, Ip=false, Trace=false, Tcp=true, Tls=true;
  public int Theme=0;public int Period=30, Count=20, Timeout=3500, Fail=2, Recover=2, Hops=30, Speed=1, Loss=10, Delay=250, Repeat=15, Duration=0, Mode=1;
  public string Format="HTML";
 }
 public class Result {
+ public string ControlSummary="",RouteEvents="",DnsSummary="";public IncidentCard Card;
  public string Date="",Target="",State="",Stage="",Ip="",Network="",External="",Details="",Route="",Profile="",Session="",Event="",Comment="",Code="";
  public int Ms,Loss=-1,Avg=-1;
  public long Id;
@@ -40,7 +42,7 @@ public static class Data {
  public static void Write(string file,string body){Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file)));File.WriteAllText(file,body,new UTF8Encoding(true));}
  public static string Export(Result r,string fmt){
  if(fmt=="JSON")return Json(r);
- if(fmt=="CSV")return "Date;Target;State;IP;Network;HTTP;ms;Stage;Event;Assessment\r\n"+String.Join(";",new[]{r.Date,r.Target,r.State,r.Ip,r.External,r.Code,r.Ms.ToString(),r.Stage,r.Event,Assessment.Text(r)}.Select(x=>"\""+("=+-@\t\r".IndexOf((x??" ").DefaultIfEmpty(' ').First())>=0?"'":"")+(x??"").Replace("\"","\"\"")+"\""));
+ if(fmt=="CSV")return "Date;Target;State;IP;Network;HTTP;ms;Stage;Event;Assessment;Controls;Changes;DNS;Incident\r\n"+String.Join(";",new[]{r.Date,r.Target,r.State,r.Ip,r.External,r.Code,r.Ms.ToString(),r.Stage,r.Event,Assessment.Text(r),r.ControlSummary,r.RouteEvents,r.DnsSummary,r.Card==null?"":r.Card.Text()}.Select(x=>"\""+("=+-@\t\r".IndexOf((x??" ").DefaultIfEmpty(' ').First())>=0?"'":"")+(x??"").Replace("\"","\"\"")+"\""));
  if(fmt!="HTML")return r.Report();
  return "<!doctype html><meta charset=utf-8><title>NetReview</title><style>body{font:16px Segoe UI,sans-serif;background:#edf3f6;color:#163349;margin:6%}article{background:white;border-top:5px solid #118679;padding:32px}h1{font-weight:500}pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}</style><article><b>NETREVIEW &nbsp; / &nbsp; "+WebUtility.HtmlEncode(r.Date)+"</b><h1>"+WebUtility.HtmlEncode(r.Target)+"</h1>"+Assessment.Html(r)+"<pre>"+WebUtility.HtmlEncode(Explain.Report(r,false))+"</pre></article>";
  }

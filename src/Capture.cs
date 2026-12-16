@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Text;
 using System.IO;
@@ -28,24 +28,25 @@ public partial class App {
  adapters=nets;cb.ItemsSource=nets.Select(n=>n.Name+"  ·  "+String.Join(", ",n.GetIPProperties().UnicastAddresses.Where(x=>x.Address.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork).Select(x=>x.Address.ToString()))).ToList();cb.SelectedIndex=nets.FindIndex(n=>n.GetIPProperties().GatewayAddresses.Count>0);
  Get<Button>("Record").IsEnabled=File.Exists(Dumpcap);Get<Button>("EndCapture").IsEnabled=false;
  Click("Record",StartCapture);Click("EndCapture",EndCapture);
- Label("CaptureNote",File.Exists(Dumpcap)?"Запись по верхнему адресу • TCP/443 • один IP • 16 МиБ. Во время записи откройте сайт в браузере.":"Запись требует dumpcap из Wireshark и Npcap. Чтение файлов доступно.");
+ var engine=Get<ComboBox>("Engine");engine.SelectionChanged+=(s,e)=>Backend();engine.SelectedIndex=File.Exists(Dumpcap)?0:1;Backend();
  }
- void EndCapture(){manualEnd=true;try{if(recorder!=null&&!recorder.HasExited)recorder.Kill();}catch(InvalidOperationException){}}
+ void EndCapture(){manualEnd=true;if(windowsStop!=null)windowsStop.Set();try{if(recorder!=null&&!recorder.HasExited)recorder.Kill();}catch(InvalidOperationException){}}
  async void StartCapture(){
  if(recording)return;
  try{
  var u=Probe.Parse(Box("Target").Text.Split(';')[0]);if(u.Scheme!="https")throw new Exception("Запись доступна для HTTPS.");
  int index=Get<ComboBox>("Adapter").SelectedIndex;var adapter=index<0?null:adapters[index];bool sample=On("CheckCapture");int sec;manualEnd=false;
- if(adapter==null||!int.TryParse(Box("Seconds").Text,out sec)||sec<5||sec>120)throw new Exception("Выберите адаптер и длительность от 5 до 120 секунд.");
- recording=true;Get<Button>("Record").IsEnabled=false;
+ if((!WindowsMode&&adapter==null)||!int.TryParse(Box("Seconds").Text,out sec)||sec<5||sec>120)throw new Exception("Выберите адаптер и длительность от 5 до 120 секунд.");
+ recording=true;Get<ComboBox>("Engine").IsEnabled=false;Get<Button>("Record").IsEnabled=false;
  var ips=await Dns.GetHostAddressesAsync(u.DnsSafeHost);
  var addr=ips.FirstOrDefault(a=>a.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork)??ips.First();
  if(exit)return;
- if(MessageBox.Show(w,(sample?"NetReview выполнит контрольное TLS-подключение.\n":"")+"Записать TCP/443 для "+u.DnsSafeHost+" ("+addr+") на адаптере "+adapter.Name+"?\\nДамп может содержать данные других соединений с этим IP. Сохраняйте его локально и не передавайте без проверки.".Replace("\\n","\n"),"Запись "+sec+" с",MessageBoxButton.YesNo,MessageBoxImage.Information,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+ if(!WindowsMode&&MessageBox.Show(w,(sample?"NetReview выполнит контрольное TLS-подключение.\n":"")+"Записать TCP/443 для "+u.DnsSafeHost+" ("+addr+") на адаптере "+adapter.Name+"?\\nДамп может содержать данные других соединений с этим IP. Сохраняйте его локально и не передавайте без проверки.".Replace("\\n","\n"),"Запись "+sec+" с",MessageBoxButton.YesNo,MessageBoxImage.Information,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
  string folder=Data.Full("captures");Directory.CreateDirectory(folder);
  var dialog=new SaveFileDialog{FileName="HTTPS_"+DateTime.Now.ToString("yyyyMMdd_HHmmss")+".pcapng",Filter="PCAPNG|*.pcapng",InitialDirectory=folder};
  if(dialog.ShowDialog(w)!=true)return;
  var fn=dialog.FileName;if(File.Exists(fn))throw new Exception("Для записи выберите новое имя файла.");
+ if(WindowsMode){await CaptureWindows(addr,u.DnsSafeHost,sec,fn,sample);return;}
  var device=@"\Device\NPF_"+Guid.Parse(adapter.Id).ToString("B").ToUpperInvariant();
  var info=new ProcessStartInfo(Dumpcap,"-p -i \""+device+"\" -f \"tcp port 443 and host "+addr+"\" -a duration:"+sec+" -a filesize:16384 -w \""+fn+"\""){UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true,StandardErrorEncoding=Encoding.UTF8};
  using(var p=Process.Start(info)){
@@ -71,7 +72,7 @@ public partial class App {
  Analyze(true);
  }
  }catch(Exception e){if(!exit){Label("CaptureNote","Запись не выполнена. "+e.Message);Error(e);}}
- finally{recording=false;recorder=null;Get<Button>("Record").IsEnabled=true;Get<Button>("EndCapture").IsEnabled=false;}
+ finally{recording=false;Get<ComboBox>("Engine").IsEnabled=true;recorder=null;Get<Button>("Record").IsEnabled=true;Get<Button>("EndCapture").IsEnabled=false;}
  }
 }
 

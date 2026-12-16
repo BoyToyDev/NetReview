@@ -1,10 +1,10 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
 public partial class App{
  void Test(){
- AssessmentTests.Run();
+ AssessmentTests.Run();Tests14();
   w.Width=1160;w.Height=760;var panel=(System.Windows.FrameworkElement)w.Content;
  Action<string> snapshot=name=>{ panel.Measure(new System.Windows.Size(1160,760));panel.Arrange(new System.Windows.Rect(0,0,1160,760));panel.UpdateLayout();
  var image=new System.Windows.Media.Imaging.RenderTargetBitmap(1160,760,96,96,System.Windows.Media.PixelFormats.Pbgra32);
@@ -23,8 +23,10 @@ public partial class App{
  Label("Summary","Пример   /   Превышено время ожидания TLS");
  Box("Details").Text=sample.Report();
  snapshot("example");
+ Demo14(snapshot);
+ Tab(0);
  Box("Target").Clear();
- for(int i=1;i<=7;i++){Get<System.Windows.Controls.ComboBox>("Theme").SelectedIndex=i%6;Tab(i);snapshot("screen"+i);}
+ for(int i=1;i<=8;i++){Get<System.Windows.Controls.ComboBox>("Theme").SelectedIndex=i%6;Tab(i);snapshot("screen"+i);}
  Get<System.Windows.Controls.ComboBox>("Theme").SelectedIndex=0;Tab(0);
   Apply(new Options());var o=Read();var inc=new Incident();var now=DateTime.UtcNow;
  if(inc.Update(false,o,now)!=""||inc.Update(false,o,now)==""||inc.Update(true,o,now)!=""||inc.Update(true,o,now)=="")throw new Exception("incident");
@@ -40,7 +42,7 @@ public partial class App{
  Action waitOther=()=>{var f=new System.Windows.Threading.DispatcherFrame();var tick=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(60)};var sw=System.Diagnostics.Stopwatch.StartNew();tick.Tick+=(x,y)=>{if(other==null||sw.ElapsedMilliseconds>4000){tick.Stop();f.Continue=false;}};tick.Start();System.Windows.Threading.Dispatcher.PushFrame(f);if(other!=null)throw new Exception("tool timeout");};
  Tab(2);StartRoute(false);waitOther();if(Page!=2||!Box("Mtr").Text.Contains("127.0.0.1"))throw new Exception("tracert");
  StartRoute(true);Pause();if(!routePaused)throw new Exception("pause route");Pause();CancelAll();waitOther();
- Tab(3);Tool("Dns");waitOther();if(!Box("ToolLog").Text.Contains("Успешно"))throw new Exception("DNS");
+ Tab(3);Tool("Dns");waitOther();if(!Box("ToolLog").Text.Contains("Указан IP"))throw new Exception("DNS");
  Tool("Ping");waitOther();if(!Box("ToolLog").Text.Contains("ICMP"))throw new Exception("ping");
  Box("Port").Text="80";Tool("Port");waitOther();if(Box("ToolLog").Text.Length<30)throw new Exception("tcp");
  Tab(1);

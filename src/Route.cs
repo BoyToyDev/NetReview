@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Text;
 using System.Collections.Generic;
 using System.Net;
@@ -8,13 +8,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
 public class Hop {
- public string Name="*"; public int Sent,Got;public double Last,Total,Min=double.MaxValue,Max;
- public void Add(string name,double t){Sent++;if(name==null)return;if(Name!=name){if(Name!="*"){Sent=1;Got=0;Min=double.MaxValue;Max=Total=0;}Name=name;}Got++;Total+=t;Min=Math.Min(Min,t);Max=Math.Max(Max,t);Last=t;}
+ public bool Answered; public string Name="*"; public int Sent,Got;public double Last,Total,Min=double.MaxValue,Max;
+ public void Add(string name,double t){Answered=name!=null;Sent++;if(name==null)return;if(Name!=name){if(Name!="*"){Sent=1;Got=0;Min=double.MaxValue;Max=Total=0;}Name=name;}Got++;Total+=t;Min=Math.Min(Min,t);Max=Math.Max(Max,t);Last=t;}
  public override string ToString(){return String.Format("{0,-34} {1,5:F1}%  {2,4}/{3,-4}   {4}",Name,100.0*(Sent-Got)/Math.Max(1,Sent),Got,Sent,Got==0?"—":String.Format("{0,6:F1} {1,6:F1} {2,6:F1} {3,6:F1}",Min,Total/Got,Max,Last));}
 }
-public class Route {
+public partial class Route {
  public Hop[] Rows;public string Target="",Body="Ожидание маршрута";public int Rounds;
- public void Reset(string ip,int limit){Target=ip;Rows=Enumerable.Range(1,limit).Select(i=>new Hop()).ToArray();Rounds=0;}
+ public void Reset(string ip,int limit){if(Target!=""&&Target!=ip)Event("IP назначения   "+Target+" → "+ip);Target=ip;Rows=Enumerable.Range(1,limit).Select(i=>new Hop()).ToArray();Rounds=0;}
  static async Task<bool> One(IPAddress ip,Hop row,int i,int wait){
  using(var ping=new Ping()){
  try{var sw=Stopwatch.StartNew();var reply=await ping.SendPingAsync(ip,wait,new byte[32],new PingOptions(i,false));double t=sw.Elapsed.TotalMilliseconds;
@@ -39,7 +39,7 @@ public class Route {
  if(found!=0)break;
  if(total==0)changed(Render(Math.Min(start+3,end)));
  }
- if(found>0)end=found;else if(total%5==4)end=o.Hops;
+ SaveRound(found>0?found:end);if(found>0)end=found;else if(total%5==4)end=o.Hops;
  total++;Rounds++;Body=Render(end);changed(Body);
  if(!live && total>=(o.Trace?1:o.Count))return;
  }catch(OperationCanceledException){return;}catch(Exception ex){Body="MTR   "+ex.GetBaseException().Message;changed(Body);if(!live)return;}

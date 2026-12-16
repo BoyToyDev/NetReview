@@ -70,11 +70,11 @@ public partial class App {
  async void StartRoute(bool continuous){
  if(stop!=null||other!=null)return;
  try{
- var uri=OneTarget();var o=Read();o.Trace=!continuous;var engine=new Route();
+ var uri=OneTarget();var o=Read();o.Trace=!continuous;var engine=new Route();engine.Changed=line=>UI(()=>Point(uri.Host,"MTR",line));ShowPath(engine);
  routeOnly=true;other=new CancellationTokenSource();var ct=other.Token;
  var select=Get<ComboBox>("RouteSelect");select.ItemsSource=new[]{uri.Host};select.SelectedIndex=0;
  Busy();Box("Mtr").Text="Определяю маршрут…";Label("Status",continuous?"MTR • до отмены":"Tracert • один проход");
- try{await Task.Run(()=>engine.Run(uri,o,continuous,s=>UI(()=>{if(!ct.IsCancellationRequested&&routeOnly){Box("Mtr").Text=s;if(!routePaused)Label("Status",uri.Host+"   •   "+engine.Rounds+" циклов");}}),ct,()=>routePaused||muting));if(!ct.IsCancellationRequested)Box("Mtr").Text=engine.Body;}
+ try{await Task.Run(()=>engine.Run(uri,o,continuous,s=>UI(()=>{if(!ct.IsCancellationRequested&&routeOnly){Box("Mtr").Text=s;ShowPath(engine);if(!routePaused)Label("Status",uri.Host+"   •   "+engine.Rounds+" циклов");}}),ct,()=>routePaused||muting));if(!ct.IsCancellationRequested){Box("Mtr").Text=engine.Body;ShowPath(engine);}}
  catch(OperationCanceledException){}
  finally{FinishOther(ct.IsCancellationRequested?"Маршрут остановлен":"Маршрут построен");select.IsEnabled=false;select.Visibility=Visibility.Visible;Get<TextBlock>("RouteLabel").Visibility=Visibility.Visible;}
  }catch(Exception ex){Error(ex);}
@@ -91,7 +91,7 @@ public partial class App {
  other=new CancellationTokenSource();var ct=other.Token;Busy();Label("Status","Запущена проверка • "+u.Host);
  try{
  log.Text=u.Host+"   •   "+DateTime.Now.ToString("HH:mm:ss")+"\r\n";
- if(key=="Port"){
+ if(key=="Dns"){log.AppendText("Системный запрос…\r\n");log.AppendText(await Task.Run(()=>DnsDetails.Read(u.DnsSafeHost,true,o.Timeout,ct),ct));log.AppendText("\r\nПроверка выполнена.");}else if(key=="Port"){
  var sw=Stopwatch.StartNew();log.AppendText("TCP   "+u.Host+":"+port+"   подключение…\r\n");
  using(var socket=new TcpClient()){
  var connect=socket.ConnectAsync(u.DnsSafeHost,port);if(await Task.WhenAny(connect,Task.Delay(o.Timeout,ct))!=connect){ct.ThrowIfCancellationRequested();throw new TimeoutException("Ответ не получен за "+o.Timeout+" мс. Причина неизвестна.");}await connect;
