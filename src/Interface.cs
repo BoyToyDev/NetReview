@@ -74,7 +74,7 @@ public partial class App {
  routeOnly=true;other=new CancellationTokenSource();var ct=other.Token;
  var select=Get<ComboBox>("RouteSelect");select.ItemsSource=new[]{uri.Host};select.SelectedIndex=0;
  Busy();Box("Mtr").Text="Определяю маршрут…";Label("Status",continuous?"MTR • до отмены":"Tracert • один проход");
- try{await Task.Run(()=>engine.Run(uri,o,continuous,s=>UI(()=>{if(!ct.IsCancellationRequested&&routeOnly){Box("Mtr").Text=s;ShowPath(engine);if(!routePaused)Label("Status",uri.Host+"   •   "+engine.Rounds+" циклов");}}),ct,()=>routePaused||muting));if(!ct.IsCancellationRequested){Box("Mtr").Text=engine.Body;ShowPath(engine);}}
+ try{await Task.Run(()=>engine.Run(uri,o,continuous,s=>UI(()=>{if(!ct.IsCancellationRequested&&routeOnly){RefreshLog(Box("Mtr"),s);ShowPath(engine);if(!routePaused)Label("Status",uri.Host+"   •   "+engine.Rounds+" циклов");}}),ct,()=>routePaused||muting));if(!ct.IsCancellationRequested){RefreshLog(Box("Mtr"),engine.Body);ShowPath(engine);}}
  catch(OperationCanceledException){}
  finally{FinishOther(ct.IsCancellationRequested?"Маршрут остановлен":"Маршрут построен");select.IsEnabled=false;select.Visibility=Visibility.Visible;Get<TextBlock>("RouteLabel").Visibility=Visibility.Visible;}
  }catch(Exception ex){Error(ex);}
@@ -91,16 +91,16 @@ public partial class App {
  other=new CancellationTokenSource();var ct=other.Token;Busy();Label("Status","Запущена проверка • "+u.Host);
  try{
  log.Text=u.Host+"   •   "+DateTime.Now.ToString("HH:mm:ss")+"\r\n";
- if(key=="Dns"){log.AppendText("Системный запрос…\r\n");log.AppendText(await Task.Run(()=>DnsDetails.Read(u.DnsSafeHost,true,o.Timeout,ct),ct));log.AppendText("\r\nПроверка выполнена.");}else if(key=="Port"){
- var sw=Stopwatch.StartNew();log.AppendText("TCP   "+u.Host+":"+port+"   подключение…\r\n");
+ if(key=="Dns"){RefreshLog(log,log.Text+"Системный запрос…\r\n");RefreshLog(log,log.Text+await Task.Run(()=>DnsDetails.Read(u.DnsSafeHost,true,o.Timeout,ct),ct));RefreshLog(log,log.Text+"\r\nПроверка выполнена.");}else if(key=="Port"){
+ var sw=Stopwatch.StartNew();RefreshLog(log,log.Text+"TCP   "+u.Host+":"+port+"   подключение…\r\n");
  using(var socket=new TcpClient()){
  var connect=socket.ConnectAsync(u.DnsSafeHost,port);if(await Task.WhenAny(connect,Task.Delay(o.Timeout,ct))!=connect){ct.ThrowIfCancellationRequested();throw new TimeoutException("Ответ не получен за "+o.Timeout+" мс. Причина неизвестна.");}await connect;
- log.AppendText("Соединение установлено   •   "+socket.Client.RemoteEndPoint+"   •   "+sw.ElapsedMilliseconds+" мс\r\n");}}
+ RefreshLog(log,log.Text+"Соединение установлено   •   "+socket.Client.RemoteEndPoint+"   •   "+sw.ElapsedMilliseconds+" мс\r\n");}}
  else{
- var r=await Task.Run(()=>Probe.Test(u,o,o.Count,ct,s=>UI(()=>{if(other!=null&&other.Token==ct){log.AppendText(s+"\r\n");log.ScrollToEnd();}})));
- log.AppendText("\r\n"+r.State+"   •   "+r.Stage+"\r\n"+r.Conclusion+"\r\n\r\n"+Explain.Parts(r.Details));}
- }catch(OperationCanceledException){log.AppendText("Отменено");}
- catch(Exception ex){var err=ex.GetBaseException();log.AppendText(err.Message+(err is SocketException?"   •   "+((SocketException)err).SocketErrorCode:""));}
+ var r=await Task.Run(()=>Probe.Test(u,o,o.Count,ct,s=>UI(()=>{if(other!=null&&other.Token==ct){RefreshLog(log,log.Text+s+"\r\n");}})));
+ RefreshLog(log,log.Text+"\r\n"+r.State+"   •   "+r.Stage+"\r\n"+r.Conclusion+"\r\n\r\n"+Explain.Parts(r.Details));}
+ }catch(OperationCanceledException){RefreshLog(log,log.Text+"Отменено");}
+ catch(Exception ex){var err=ex.GetBaseException();RefreshLog(log,log.Text+err.Message+(err is SocketException?"   •   "+((SocketException)err).SocketErrorCode:""));}
  finally{FinishOther(ct.IsCancellationRequested?"Проверка отменена":"Проверка завершена");}
  }catch(Exception e){log.Text=e.Message;Label("Status",e.Message);}
  }

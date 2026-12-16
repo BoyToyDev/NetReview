@@ -88,7 +88,7 @@ public partial class App {
  async Task Monitor(MonitorItem t,bool live,string token,CancellationToken ct){
  var o=cfg;var prof=Data.Json(o);
  using(var child=CancellationTokenSource.CreateLinkedTokenSource(ct)){
- var path=o.Route?Task.Run(()=>t.Path.Run(t.U,o,live,v=>UI(()=>{t.Route=v;if(t==Current()&&!ct.IsCancellationRequested){Box("Mtr").Text=v;ShowPath(t.Path);if(!live){Label("Status","MTR   •   циклов "+t.Path.Rounds+" из "+(o.Trace?1:o.Count));RenderLive(t);}}}),child.Token,()=>paused||muting),child.Token):Task.FromResult(0);
+ var path=o.Route?Task.Run(()=>t.Path.Run(t.U,o,live,v=>UI(()=>{t.Route=v;if(t==Current()&&!ct.IsCancellationRequested){RefreshLog(Box("Mtr"),v);ShowPath(t.Path);if(!live){Label("Status","MTR   •   циклов "+t.Path.Rounds+" из "+(o.Trace?1:o.Count));RenderLive(t);}}}),child.Token,()=>paused||muting),child.Token):Task.FromResult(0);
  try{
  do{
  ct.ThrowIfCancellationRequested();
@@ -128,15 +128,53 @@ public partial class App {
  }while(live);
  }finally{child.Cancel();}}
  }
- void Log(string msg){var box=Box("Events");box.Text=DateTime.Now.ToString("HH:mm:ss")+"  "+msg+"\r\n"+box.Text.Substring(0,Math.Min(30000,box.Text.Length));}
+ void Log(string msg){var box=Box("Events");RefreshLog(box,DateTime.Now.ToString("HH:mm:ss")+"  "+msg+"\r\n"+box.Text.Substring(0,Math.Min(30000,box.Text.Length)),true);}
  void Stop(){if(stop!=null){Label("Status","Остановка…");stop.Cancel();}}
  void Pause(){if(routeOnly){RoutePause();return;}if(stop==null||!On("Live"))return;paused=!paused;Get<Button>("Pause").Content=paused?"Продолжить":"Пауза";Label("Status",paused?"Пауза":"Наблюдение продолжается");Busy();if(!paused)Now();}
  void Now(){if(stop==null||!On("Live")||paused)return;Log("Запрошено внеочередное измерение");foreach(var t in targets)t.Next=DateTime.MinValue;}
- void RenderLive(MonitorItem t){var box=Box("Details");box.Text=Explain.Parts(t.Journal)+Explain.Section("Маршрут и потери",t.Route);if(t.Route=="")box.ScrollToEnd();}
- void Paint(){var t=Current();if(t==null)return;Box("Mtr").Text=t.Route;ShowPath(t.Path);last=t.Latest;PaintChart();
+ // Only follow the tail when the reader has actually scrolled to it.
+ static void RefreshLog(TextBox box,string text,bool newestFirst=false){
+   string old=box.Text;
+   if(old==text)return;
+   double y=box.VerticalOffset,x=box.HorizontalOffset,height=box.ExtentHeight;
+   int start=box.SelectionStart,length=box.SelectionLength;
+   bool tail=!newestFirst && y>0 && height-box.ViewportHeight-y<1 && length==0;
+   int anchor=-1,shift=0;
+   double top=0;
+   if(y>0 && !tail && box.IsArrangeValid && box.LineCount>0){
+     int line=box.GetFirstVisibleLineIndex();
+     for(int n=0;line>=0 && line<box.LineCount && n<4;line++,n++){
+       string row=box.GetLineText(line).TrimEnd('\r','\n');
+       if(row.Length<4)continue;
+       int index=box.GetCharacterIndexFromLineIndex(line);
+       int match=text.IndexOf(row,StringComparison.Ordinal);
+       if(match<0 || text.IndexOf(row,match+1,StringComparison.Ordinal)>=0)continue;
+       top=box.GetRectFromCharacterIndex(index).Top;
+       anchor=match;shift=match-index;break;
+     }
+   }
+   if(text.StartsWith(old,StringComparison.Ordinal))box.AppendText(text.Substring(old.Length));
+   else box.Text=text;
+   if(length>0){
+     string selected=old.Substring(start,length);
+     int pos=text.IndexOf(selected,Math.Min(start+Math.Max(0,shift),text.Length),StringComparison.Ordinal);
+     if(pos<0)pos=text.IndexOf(selected,StringComparison.Ordinal);
+     if(pos>=0)box.Select(pos,length);
+   }
+   box.UpdateLayout();
+   if(anchor>=0 && box.LineCount>0){
+     double delta=box.GetRectFromCharacterIndex(anchor).Top-top;
+     if(!Double.IsNaN(delta) && !Double.IsInfinity(delta))y=box.VerticalOffset+delta;
+   }
+   box.ScrollToVerticalOffset(tail?box.ExtentHeight:y);
+   box.ScrollToHorizontalOffset(x);
+ }
+ void RenderLive(MonitorItem t){if(t.Latest!=null && Box("Details").VerticalOffset>0)return;
+ RefreshLog(Box("Details"),Explain.Parts(t.Journal)+Explain.Section("Маршрут и потери",t.Route));}
+ void Paint(){var t=Current();if(t==null)return;RefreshLog(Box("Mtr"),t.Route);ShowPath(t.Path);last=t.Latest;PaintChart();
  if(last==null){Label("Stats","Ожидание первого результата…");return;}
  Label("Stats",String.Format("{0}    •    {1} из {2} успешных    •    {3:P1}    •    {4}",t.U.Host,t.Good,t.Total,(double)t.Good/t.Total,last.State));
- Label("Summary",last.Target+"    /    "+last.State+"    ·    "+last.Stage+" "+last.Code);Box("Details").Text=last.Report();Box("Details").ScrollToHome();}
+ Label("Summary",last.Target+"    /    "+last.State+"    ·    "+last.Stage+" "+last.Code);RefreshLog(Box("Details"),last.Report());}
  void PaintChart(){var t=Current();var c=Get<Canvas>("Chart");c.Children.Clear();if(t==null||t.Items.Count==0)return;double width=c.ActualWidth/100,max=Math.Max(1,t.Items.Max(r=>r.Ms));int n=0;
  foreach(var r in t.Items){double h=r.Ok?Math.Max(4,90*r.Ms/max):92;var bar=new System.Windows.Shapes.Rectangle{Width=Math.Max(1,width-1),Height=h,Fill=r.Ok?Brushes.Teal:Brushes.IndianRed,ToolTip=r.Date+"   "+r.State+"   "+r.Ms+" мс"};Canvas.SetBottom(bar,0);Canvas.SetLeft(bar,width*n++);c.Children.Add(bar);}}
 }
