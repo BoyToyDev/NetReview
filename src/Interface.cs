@@ -1,0 +1,107 @@
+﻿using System;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Controls;
+using System.Net;
+using System.Net.Sockets;
+using System.Diagnostics;
+public partial class App {
+ CancellationTokenSource other;bool routeOnly,routePaused;
+ string[] palettes={
+ "F2F4F8 FFFFFF 1D2939 516079 E8EDF5 D2DAE7 DEE9FF 214DB0 2558CC",
+ "14171C 20242B EDEFF4 ADB7C7 303640 404957 243F63 9BC9FF 285EC8",
+ "EEF5F0 FFFFFF 173A2D 476857 DDEDE4 BCD6C6 C9E9D8 086143 087550",
+ "21222C 282A36 F8F8F2 CBC8DF 3B3E52 535775 494261 BFA6FF 7752C8",
+ "16161E 1A1B26 C0CAF5 A9B5E0 24283B 394064 2B3B62 7DCFFF 3959AC",
+ "242933 2E3440 ECEFF4 C0CAD8 3B4252 4C566A 434F67 8FCEDE 42658C"};
+ void Theme(int i){
+ if(i<0||i>=palettes.Length)i=0;
+ var colors=palettes[i].Split(' ');var keys="Canvas Panel Ink Muted Control Line Selected Strong Accent".Split(' ');
+ for(int k=0;k<keys.Length;k++)w.Resources[keys[k]]=new SolidColorBrush((Color)ColorConverter.ConvertFromString("#"+colors[k]));
+ ((DockPanel)w.Content).SetResourceReference(Panel.BackgroundProperty,"Canvas");
+ }
+ void Appearance(){
+ Theme(0);Get<ComboBox>("Theme").SelectionChanged+=(s,e)=>Theme(Get<ComboBox>("Theme").SelectedIndex);
+ using(var icon=System.Drawing.Icon.ExtractAssociatedIcon(AssemblyPath())){
+ if(icon!=null){w.Icon=System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());Get<Image>("Logo").Source=w.Icon;}}
+ var addr=Box("Target");Action hint=()=>Get<TextBlock>("Hint").Visibility=addr.Text.Length==0&&!addr.IsKeyboardFocusWithin?Visibility.Visible:Visibility.Collapsed;
+ addr.TextChanged+=(s,e)=>hint();addr.IsKeyboardFocusWithinChanged+=(s,e)=>hint();hint();
+ }
+ string AssemblyPath(){return System.Reflection.Assembly.GetExecutingAssembly().Location;}
+ void Controls(){
+ Click("StartLive",StartLive);Click("PauseLive",Pause);Click("CancelLive",CancelAll);
+ Click("RouteOnce",()=>StartRoute(false));Click("RouteRun",()=>StartRoute(true));Click("CancelRoute",CancelAll);Click("PauseRoute",Pause);
+ foreach(var key in new[]{"Dns","Ping","Tls","Http","Net","Port"})Click("Tool"+key,()=>Tool(key));
+ Click("ToolCopy",()=>Clipboard.SetText(Box("ToolLog").Text));Click("ToolCancel",CancelAll);
+ Get<ComboBox>("RouteSelect").SelectionChanged+=(s,e)=>{int i=Get<ComboBox>("RouteSelect").SelectedIndex;if(i>=0&&!routeOnly)Get<ComboBox>("Select").SelectedIndex=i;};
+ Get<ComboBox>("Select").SelectionChanged+=(s,e)=>{if(!routeOnly)Get<ComboBox>("RouteSelect").SelectedIndex=Get<ComboBox>("Select").SelectedIndex;};
+ Get<TabControl>("Tabs").SelectionChanged+=(s,e)=>{if(e.OriginalSource==s)Busy();};Busy();
+ }
+ int Page{get{return Get<TabControl>("Tabs").SelectedIndex;}}
+ void Busy(){
+ bool run=stop!=null,active=run||other!=null,live=run&&On("Live");
+ bool local=(Page==1&&(!active||live))||(Page==2&&(!active||routeOnly||live))||(Page==3&&(!active||(other!=null&&!routeOnly)));
+ foreach(var key in new[]{"Run","Stop","Pause"})Get<Button>(key).Visibility=local?Visibility.Collapsed:Visibility.Visible;
+ Get<ComboBox>("Select").Visibility=targets.Count>0?Visibility.Visible:Visibility.Collapsed;
+ Get<ComboBox>("RouteSelect").Visibility=targets.Count>0||routeOnly?Visibility.Visible:Visibility.Collapsed;
+ Get<TextBlock>("RouteLabel").Visibility=Get<ComboBox>("RouteSelect").Visibility;
+ foreach(var k in new[]{"Run","StartLive","RouteOnce","RouteRun","ToolDns","ToolPing","ToolTls","ToolHttp","ToolNet","ToolPort"})Get<Button>(k).IsEnabled=!active;
+ Get<Button>("Stop").IsEnabled=active;Get<Button>("Pause").IsEnabled=live||routeOnly;
+ Get<Button>("Run").Content=Page==1?"Начать наблюдение":Page==2?"Начать MTR":Page==3?"Проверить TCP":"Начать проверку";
+ Get<Button>("CancelLive").IsEnabled=live;Get<Button>("PauseLive").IsEnabled=live;
+ Get<Button>("CancelRoute").IsEnabled=routeOnly||(run&&cfg.Route);
+ Get<Button>("PauseRoute").IsEnabled=routeOnly||live;
+ Get<Button>("ToolCancel").IsEnabled=other!=null&&!routeOnly;
+ Get<Button>("Mark").IsEnabled=Get<Button>("Now").IsEnabled=live&&!paused;
+ Get<ComboBox>("RouteSelect").IsEnabled=!routeOnly&&targets.Count>1&&Get<ComboBox>("RouteSelect").ItemsSource==Get<ComboBox>("Select").ItemsSource;
+ Box("Target").IsReadOnly=active;
+ foreach(var key in new[]{"Pause","PauseLive","PauseRoute"})Get<Button>(key).Content=(routeOnly?routePaused:live&&paused)?"Продолжить":"Пауза";
+ }
+ void Launch(){if(Page==1)StartLive();else if(Page==2)StartRoute(true);else if(Page==3)Tool("Port");else Start();}
+ void StartLive(){Get<CheckBox>("Live").IsChecked=true;Get<CheckBox>("Web").IsChecked=true;Get<CheckBox>("Tcp").IsChecked=true;Start();}
+ void CancelAll(){if(other!=null){other.Cancel();Label("Status","Отмена…");}Stop();}
+ void RoutePause(){routePaused=!routePaused;Label("Status",routePaused?"Маршрут • пауза":"Измерение маршрута");Busy();}
+ Uri OneTarget(){var v=Box("Target").Text.Trim();if(v.Length==0||v.Contains(";"))throw new Exception("Введите один адрес в верхней строке.");return Probe.Parse(v);}
+ void FinishOther(string status){other.Dispose();other=null;routeOnly=false;routePaused=false;Busy();Label("Status",status);}
+ async void StartRoute(bool continuous){
+ if(stop!=null||other!=null)return;
+ try{
+ var uri=OneTarget();var o=Read();o.Trace=!continuous;var engine=new Route();
+ routeOnly=true;other=new CancellationTokenSource();var ct=other.Token;
+ var select=Get<ComboBox>("RouteSelect");select.ItemsSource=new[]{uri.Host};select.SelectedIndex=0;
+ Busy();Box("Mtr").Text="Определяю маршрут…";Label("Status",continuous?"MTR • до отмены":"Tracert • один проход");
+ try{await Task.Run(()=>engine.Run(uri,o,continuous,s=>UI(()=>{if(!ct.IsCancellationRequested&&routeOnly){Box("Mtr").Text=s;if(!routePaused)Label("Status",uri.Host+"   •   "+engine.Rounds+" циклов");}}),ct,()=>routePaused||muting));if(!ct.IsCancellationRequested)Box("Mtr").Text=engine.Body;}
+ catch(OperationCanceledException){}
+ finally{FinishOther(ct.IsCancellationRequested?"Маршрут остановлен":"Маршрут построен");select.IsEnabled=false;select.Visibility=Visibility.Visible;Get<TextBlock>("RouteLabel").Visibility=Visibility.Visible;}
+ }catch(Exception ex){Error(ex);}
+ }
+ async void Tool(string key){
+ if(other!=null||stop!=null)return;
+ var log=Box("ToolLog");log.Clear();
+ try{
+ if(key=="Net"){log.Text=Probe.Network();return;}
+ var u=OneTarget();var o=Read();int port=443;
+ if(key=="Port"&&(!int.TryParse(Box("Port").Text,out port)||port<1||port>65535))throw new Exception("Введите один номер TCP-порта от 1 до 65535.");
+ if(key=="Tls"&&u.Scheme=="http")u=new UriBuilder("https",u.DnsSafeHost).Uri;
+ o.Echo=key=="Ping";o.Web=key=="Http";o.Tls=key=="Tls";o.Tcp=key=="Port";o.Dns=true;
+ other=new CancellationTokenSource();var ct=other.Token;Busy();Label("Status","Запущена проверка • "+u.Host);
+ try{
+ log.Text=u.Host+"   •   "+DateTime.Now.ToString("HH:mm:ss")+"\r\n";
+ if(key=="Port"){
+ var sw=Stopwatch.StartNew();log.AppendText("TCP   "+u.Host+":"+port+"   подключение…\r\n");
+ using(var socket=new TcpClient()){
+ var connect=socket.ConnectAsync(u.DnsSafeHost,port);if(await Task.WhenAny(connect,Task.Delay(o.Timeout,ct))!=connect){ct.ThrowIfCancellationRequested();throw new TimeoutException("Ответ не получен за "+o.Timeout+" мс. Причина неизвестна.");}await connect;
+ log.AppendText("Соединение установлено   •   "+socket.Client.RemoteEndPoint+"   •   "+sw.ElapsedMilliseconds+" мс\r\n");}}
+ else{
+ var r=await Task.Run(()=>Probe.Test(u,o,o.Count,ct,s=>UI(()=>{if(other!=null&&other.Token==ct){log.AppendText(s+"\r\n");log.ScrollToEnd();}})));
+ log.AppendText("\r\n"+r.State+"   •   "+r.Stage+"\r\n"+r.Conclusion+"\r\n\r\n"+Explain.Parts(r.Details));}
+ }catch(OperationCanceledException){log.AppendText("Отменено");}
+ catch(Exception ex){var err=ex.GetBaseException();log.AppendText(err.Message+(err is SocketException?"   •   "+((SocketException)err).SocketErrorCode:""));}
+ finally{FinishOther(ct.IsCancellationRequested?"Проверка отменена":"Проверка завершена");}
+ }catch(Exception e){log.Text=e.Message;Label("Status",e.Message);}
+ }
+}

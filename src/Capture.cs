@@ -1,0 +1,78 @@
+using System;
+using System.Linq;
+using System.Text;
+using System.IO;
+using System.Diagnostics;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
+public partial class App {
+ static string Dumpcap=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"Wireshark\dumpcap.exe");
+ Process recorder;bool recording,manualEnd;string captureStatus="";
+ System.Collections.Generic.List<NetworkInterface> adapters;
+ static async Task<string> Sample(IPAddress ip,string host){
+ try{using(var c=new System.Net.Sockets.TcpClient(ip.AddressFamily)){
+ await Probe.Limit(ConnectSample(c,ip),3000,System.Threading.CancellationToken.None);
+ using(var tls=new System.Net.Security.SslStream(c.GetStream(),false)){
+ await Probe.Limit(Handshake(tls,host),3500,System.Threading.CancellationToken.None);return "Контроль TLS успешен";}}}
+ catch(Exception ex){return "Контроль TLS: "+ex.GetBaseException().Message;}}
+ static async Task<bool> ConnectSample(System.Net.Sockets.TcpClient c,IPAddress ip){await c.ConnectAsync(ip,443);return true;}
+ static async Task<bool> Handshake(System.Net.Security.SslStream tls,string host){await tls.AuthenticateAsClientAsync(host,null,System.Security.Authentication.SslProtocols.Tls12,false);return true;}
+
+ void SetupCapture(){
+ var cb=Get<ComboBox>("Adapter");
+ var nets=NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.OperationalStatus==OperationalStatus.Up&&n.NetworkInterfaceType!=NetworkInterfaceType.Loopback).ToList();
+ adapters=nets;cb.ItemsSource=nets.Select(n=>n.Name+"  ·  "+String.Join(", ",n.GetIPProperties().UnicastAddresses.Where(x=>x.Address.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork).Select(x=>x.Address.ToString()))).ToList();cb.SelectedIndex=nets.FindIndex(n=>n.GetIPProperties().GatewayAddresses.Count>0);
+ Get<Button>("Record").IsEnabled=File.Exists(Dumpcap);Get<Button>("EndCapture").IsEnabled=false;
+ Click("Record",StartCapture);Click("EndCapture",EndCapture);
+ Label("CaptureNote",File.Exists(Dumpcap)?"Запись по верхнему адресу • TCP/443 • один IP • 16 МиБ. Во время записи откройте сайт в браузере.":"Запись требует dumpcap из Wireshark и Npcap. Чтение файлов доступно.");
+ }
+ void EndCapture(){manualEnd=true;try{if(recorder!=null&&!recorder.HasExited)recorder.Kill();}catch(InvalidOperationException){}}
+ async void StartCapture(){
+ if(recording)return;
+ try{
+ var u=Probe.Parse(Box("Target").Text.Split(';')[0]);if(u.Scheme!="https")throw new Exception("Запись доступна для HTTPS.");
+ int index=Get<ComboBox>("Adapter").SelectedIndex;var adapter=index<0?null:adapters[index];bool sample=On("CheckCapture");int sec;manualEnd=false;
+ if(adapter==null||!int.TryParse(Box("Seconds").Text,out sec)||sec<5||sec>120)throw new Exception("Выберите адаптер и длительность от 5 до 120 секунд.");
+ recording=true;Get<Button>("Record").IsEnabled=false;
+ var ips=await Dns.GetHostAddressesAsync(u.DnsSafeHost);
+ var addr=ips.FirstOrDefault(a=>a.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork)??ips.First();
+ if(exit)return;
+ if(MessageBox.Show(w,(sample?"NetReview выполнит контрольное TLS-подключение.\n":"")+"Записать TCP/443 для "+u.DnsSafeHost+" ("+addr+") на адаптере "+adapter.Name+"?\\nДамп может содержать данные других соединений с этим IP. Сохраняйте его локально и не передавайте без проверки.".Replace("\\n","\n"),"Запись "+sec+" с",MessageBoxButton.YesNo,MessageBoxImage.Information,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+ string folder=Data.Full("captures");Directory.CreateDirectory(folder);
+ var dialog=new SaveFileDialog{FileName="HTTPS_"+DateTime.Now.ToString("yyyyMMdd_HHmmss")+".pcapng",Filter="PCAPNG|*.pcapng",InitialDirectory=folder};
+ if(dialog.ShowDialog(w)!=true)return;
+ var fn=dialog.FileName;if(File.Exists(fn))throw new Exception("Для записи выберите новое имя файла.");
+ var device=@"\Device\NPF_"+Guid.Parse(adapter.Id).ToString("B").ToUpperInvariant();
+ var info=new ProcessStartInfo(Dumpcap,"-p -i \""+device+"\" -f \"tcp port 443 and host "+addr+"\" -a duration:"+sec+" -a filesize:16384 -w \""+fn+"\""){UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true,StandardErrorEncoding=Encoding.UTF8};
+ using(var p=Process.Start(info)){
+ recorder=p;Get<Button>("EndCapture").IsEnabled=true;
+ Label("CaptureNote","Запись • "+addr+" • до "+DateTime.Now.AddSeconds(sec).ToString("HH:mm:ss")+" • откройте сайт в браузере");
+ var errors=p.StandardError.ReadToEndAsync();
+ string result="";
+ var sw=Stopwatch.StartNew();
+ while(!p.HasExited){
+ if(sample&&sw.ElapsedMilliseconds>700&&File.Exists(fn)&&!manualEnd){
+ sample=false;result=await Sample(addr,u.DnsSafeHost);
+ }
+ if(!p.HasExited&&!exit)Label("CaptureNote",adapter.Name+"   •   "+addr+"   •   осталось "+Math.Max(0,sec-(int)sw.Elapsed.TotalSeconds)+" с   "+result);
+ await Task.Delay(250);}
+ var output=await errors;
+ if(exit)return;if(!manualEnd&&p.ExitCode!=0)throw new Exception("Ошибка dumpcap "+p.ExitCode+" — "+output);
+ if(sample)result="Контроль TLS не успел запуститься.";captureStatus=(manualEnd?"Остановлено вручную. Конец файла может быть неполным.":"Запись завершена.")+" "+result;
+
+ recorder=null;if(exit)return;
+ if(!File.Exists(fn)||new FileInfo(fn).Length==0)throw new Exception("Нет данных. "+output);
+ Box("A").Text=fn;Box("B").Clear();Box("Filter").Text=addr.ToString();
+ Label("CaptureNote",captureStatus);
+ Analyze(true);
+ }
+ }catch(Exception e){if(!exit){Label("CaptureNote","Запись не выполнена. "+e.Message);Error(e);}}
+ finally{recording=false;recorder=null;Get<Button>("Record").IsEnabled=true;Get<Button>("EndCapture").IsEnabled=false;}
+ }
+}
+
+
