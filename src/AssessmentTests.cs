@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 
 public static class AssessmentTests
@@ -18,7 +18,7 @@ public static class AssessmentTests
         var tls = new Result{Ip="192.0.2.1",Stage="TLS",TcpConnected=true,ErrorKind="TimedOut",WebRequested=true};
         Check(tls,"Согласование TLS","Сбой этапа");
         Check(tls,"Веб-приложение","Мало данных");
-        Check(tls,"Сетевая фильтрация","Мало данных");
+        if(Review.Evaluate(tls,new Options(),new Result[0]).Level>2)throw new Exception("Single timeout");
         Check(new Result{Stage="DNS"},"Разрешение имени","Сбой этапа");
         Check(new Result{Stage="TCP",ErrorKind="ConnectionRefused"},"Подключение TCP","Сбой этапа");
         Check(new Result{Stage="TCP",ErrorKind="AccessDenied"},"Локальный доступ","Запрещён");

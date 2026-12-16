@@ -50,8 +50,10 @@ public partial class App {
  Get<ComboBox>("RouteSelect").Visibility=targets.Count>0||routeOnly?Visibility.Visible:Visibility.Collapsed;
  Get<TextBlock>("RouteLabel").Visibility=Get<ComboBox>("RouteSelect").Visibility;
  foreach(var k in new[]{"Run","StartLive","RouteOnce","RouteRun","ToolDns","ToolPing","ToolTls","ToolHttp","ToolNet","ToolPort","ToolFamilies"})Get<Button>(k).IsEnabled=!active;
+ Get<Button>("SelectReview").IsEnabled=targets.Count>1;
+ foreach(var key in new[]{"QuickReview","FullReview","ViewWire"})Get<Button>(key).IsEnabled=!active;
  Get<Button>("Stop").IsEnabled=active;Get<Button>("Pause").IsEnabled=live||routeOnly;
- Get<Button>("Run").Content=Page==1?"Начать наблюдение":Page==2?"Начать MTR":Page==3?"Проверить TCP":"Начать проверку";
+ Get<Button>("Run").Content=Page==10?"Проверить сайт":Page==1?"Начать наблюдение":Page==2?"Начать MTR":Page==3?"Проверить TCP":"Начать проверку";
  Get<Button>("CancelLive").IsEnabled=live;Get<Button>("PauseLive").IsEnabled=live;
  Get<Button>("CancelRoute").IsEnabled=routeOnly||(run&&cfg.Route);
  Get<Button>("PauseRoute").IsEnabled=routeOnly||live;
@@ -61,7 +63,7 @@ public partial class App {
  Box("Target").IsReadOnly=active;
  foreach(var key in new[]{"Pause","PauseLive","PauseRoute"})Get<Button>(key).Content=(routeOnly?routePaused:live&&paused)?"Продолжить":"Пауза";
  }
- void Launch(){if(Page==1)StartLive();else if(Page==2)StartRoute(true);else if(Page==3)Tool("Port");else Start();}
+ void Launch(){if(Page==10){Get<CheckBox>("ReviewOn").IsChecked=true;Start();}else if(Page==1)StartLive();else if(Page==2)StartRoute(true);else if(Page==3)Tool("Port");else Start();}
  void StartLive(){Get<CheckBox>("Live").IsChecked=true;Get<CheckBox>("Web").IsChecked=true;Get<CheckBox>("Tcp").IsChecked=true;Start();}
  void CancelAll(){if(other!=null){other.Cancel();Label("Status","Отмена…");}Stop();}
  void RoutePause(){routePaused=!routePaused;Label("Status",routePaused?"Маршрут • пауза":"Измерение маршрута");Busy();}

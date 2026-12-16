@@ -7,7 +7,7 @@ using System.Text;
 public sealed class VisibleTls {
  readonly List<byte> data=new List<byte>();
  bool opaque;
- public string Host="";
+ public string Host="",HandshakeId="";
  static string Alert(int n){
   switch(n){
    case 0:return "close_notify";case 10:return "unexpected_message";case 20:return "bad_record_mac";
@@ -35,6 +35,7 @@ public sealed class VisibleTls {
     int size=record[i+1]*65536+record[i+2]*256+record[i+3];
     if(size>record.Length-i-4){emit("TLS • часть сообщения");break;}
     if(record[i]==1&&size>=38){
+     if(HandshakeId=="")HandshakeId=BitConverter.ToString(record,i+6,32);
      if(i==5)Host=Dump.Name(record,0,record.Length);
      emit("ClientHello");
     }else if(record[i]==2&&size>=38){
@@ -57,6 +58,7 @@ public class WireFlow {
   var result=(WireFlow)MemberwiseClone();result.Rows=Rows.ToList();return result;
  }
  public bool OutReset,ConflictOut;
+ public string HandshakeId="";
  public string Label="",Host="",Client="",Source="",Note="";
  public bool Partial,Conflict,Hello,Server,ResetAfter,AlertSeen,Retry,Truncated;
  public int BaseHop,OddHop,OddFrame,FirstConflict,MaxFrame;
@@ -153,6 +155,7 @@ public partial class Dump {
       Buffer.BlockCopy(a,payload+overlap,d.Prefix,d.Used,more);d.Used+=more;
       int before=f.Rows.Count;
       d.Parser.Feed(a,payload+overlap,more,name=>add(name,false));
+      if(outgoing)f.HandshakeId=d.Parser.HandshakeId;
       if(outgoing&&d.Parser.Host!="")s.Host=d.Parser.Host;
       if(before==f.Rows.Count&&f.Rows.Count<16)add("TCP • "+len+" Б",false);
      }

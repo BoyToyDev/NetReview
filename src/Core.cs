@@ -14,14 +14,14 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 using System.Net.Security;
 
-public class Options {
+public partial class Options {
  public bool Updates=false,RememberSites=false,CheckLan=true; public bool UseControls=false, RichDns=false; public string GroupName="Контроль", ControlUrls="";
  public string Target="", Folder="reports", Database="NetReview.db", Extra="", Expected="";
  public bool Dns=true, Echo=true, Web=true, Route=true, Db=false, Auto=false, Notify=true, Sound=false, Min=true, Close=true, Ip=false, Trace=false, Tcp=true, Tls=true;
  public int Theme=0;public int Period=30, Count=20, Timeout=3500, Fail=2, Recover=2, Hops=30, Speed=1, Loss=10, Delay=250, Repeat=15, Duration=0, Mode=1;
  public string Format="HTML";
 }
-public class Result {
+public partial class Result {
  public string ControlSummary="",RouteEvents="",DnsSummary="";public IncidentCard Card;
  public string Date="",Target="",State="",Stage="",Ip="",Network="",External="",Details="",Route="",Profile="",Session="",Event="",Comment="",Code="";
  public int DnsMs=-1,TcpMs=-1,TlsMs=-1; public string Gateway="",TlsEvents="";
@@ -43,7 +43,7 @@ public static class Data {
  public static void Write(string file,string body){Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file)));File.WriteAllText(file,body,new UTF8Encoding(true));}
  public static string Export(Result r,string fmt){
  if(fmt=="JSON")return Json(r);
- if(fmt=="CSV")return "Date;Target;State;IP;Network;HTTP;ms;Stage;Event;Assessment;Controls;Changes;DNS;Incident\r\n"+String.Join(";",new[]{r.Date,r.Target,r.State,r.Ip,r.External,r.Code,r.Ms.ToString(),r.Stage,r.Event,Assessment.Text(r),r.ControlSummary,r.RouteEvents,r.DnsSummary,r.Card==null?"":r.Card.Text()}.Select(x=>"\""+("=+-@\t\r".IndexOf((x??" ").DefaultIfEmpty(' ').First())>=0?"'":"")+(x??"").Replace("\"","\"\"")+"\""));
+ if(fmt=="CSV")return "Date;Target;State;IP;Network;HTTP;ms;Stage;Event;Assessment;Controls;Changes;DNS;Incident;NetworkReview\r\n"+String.Join(";",new[]{r.Date,r.Target,r.State,r.Ip,r.External,r.Code,r.Ms.ToString(),r.Stage,r.Event,Assessment.Text(r),r.ControlSummary,r.RouteEvents,r.DnsSummary,r.Card==null?"":r.Card.Text(),r.Analysis==null?"":r.Analysis.Text()}.Select(x=>"\""+("=+-@\t\r".IndexOf((x??" ").DefaultIfEmpty(' ').First())>=0?"'":"")+(x??"").Replace("\"","\"\"")+"\""));
  if(fmt!="HTML")return r.Report();
  return "<!doctype html><meta charset=utf-8><title>NetReview</title><style>body{font:16px Segoe UI,sans-serif;background:#edf3f6;color:#163349;margin:6%}article{background:white;border-top:5px solid #118679;padding:32px}h1{font-weight:500}pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}</style><article><b>NETREVIEW &nbsp; / &nbsp; "+WebUtility.HtmlEncode(r.Date)+"</b><h1>"+WebUtility.HtmlEncode(r.Target)+"</h1>"+Assessment.Html(r)+"<pre>"+WebUtility.HtmlEncode(Explain.Report(r,false))+"</pre></article>";
  }
@@ -104,7 +104,7 @@ public static class Probe { static Probe(){ServicePointManager.SecurityProtocol=
  public static async Task<T> Limit<T>(Task<T> t,int ms,CancellationToken ct){
  if(await Task.WhenAny(t,Task.Delay(ms,ct))!=t){ct.ThrowIfCancellationRequested();throw new TimeoutException("Нет ответа за "+ms+" мс");}return await t;}
  public static async Task<Result> Test(Uri u,Options o,int count,CancellationToken ct,Action<string> progress=null,IPAddress fixedIp=null){
- var r=new Result{Date=DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz"),Target=u.GetLeftPart(UriPartial.Path),Stage="DNS",Known=true};
+ var r=new Result{Date=DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz"),Target=u.GetLeftPart(UriPartial.Path),HasQuery=u.Query!="",Stage="DNS",Known=true};
  IPAddress literal;r.LiteralIp=IPAddress.TryParse(u.DnsSafeHost,out literal);r.WebRequested=o.Web;r.TlsRequested=o.Tls&&u.Scheme=="https";if(progress==null)progress=x=>{};var b=new StringBuilder();var clock=Stopwatch.StartNew();
  try{
  progress("DNS   разрешение имени…");var ips=fixedIp==null?await Limit(Dns.GetHostAddressesAsync(u.DnsSafeHost),o.Timeout,ct):new[]{fixedIp};r.DnsMs=(int)clock.ElapsedMilliseconds;
@@ -136,6 +136,11 @@ public static class Probe { static Probe(){ServicePointManager.SecurityProtocol=
    tlsLog.Add(line);progress(line);
   }
  }),false,(sender,leaf,chain,errors)=>{
+  if(leaf!=null){
+   using(var hash=System.Security.Cryptography.SHA256.Create())r.CertHash=BitConverter.ToString(hash.ComputeHash(leaf.GetRawCertData())).Replace("-","");
+   r.CertIssuer=leaf.Issuer;
+  }
+  if(errors!=SslPolicyErrors.None)r.CertError=errors.ToString();
   trust="Проверка Windows   "+(errors==SslPolicyErrors.None?"имя и цепочка подтверждены":errors.ToString());
   if(chain!=null)foreach(var element in chain.ChainElements.Cast<X509ChainElement>()){
    var certInfo=element.Certificate;
@@ -162,10 +167,19 @@ public static class Probe { static Probe(){ServicePointManager.SecurityProtocol=
  using(var res=response){
  progress("HTTP   "+(int)res.StatusCode+"   "+clock.ElapsedMilliseconds+" мс");r.Code=((int)res.StatusCode).ToString();r.Ms=(int)clock.ElapsedMilliseconds;
  b.AppendLine("HTTP/"+res.ProtocolVersion+"   "+r.Code+"   заголовки за "+r.Ms+" мс   "+res.ResponseUri.GetLeftPart(UriPartial.Path));
+ if(!String.Equals(res.ResponseUri.DnsSafeHost,u.DnsSafeHost,StringComparison.OrdinalIgnoreCase))r.RedirectHost=res.ResponseUri.DnsSafeHost;
  if((int)res.StatusCode>=400)throw new Exception("Сервер ответил HTTP "+r.Code);
  var buf=new byte[65536];int read=0;
- using(var input=res.GetResponseStream()){
+ r.BodyStarted=true;r.BodyLength=res.ContentLength;
+ var bodyClock=Stopwatch.StartNew();
+ try{using(var input=res.GetResponseStream()){
  while(read<buf.Length){var n=await Limit(input.ReadAsync(buf,read,buf.Length-read,ct),Math.Max(1,o.Timeout-(int)clock.ElapsedMilliseconds),ct);if(n==0)break;read+=n;}
+ }
+ if(r.BodyLength>read&&read<buf.Length)throw new EndOfStreamException("Ответ короче Content-Length");
+ r.BodyComplete=true;
+ }finally{
+  r.BodyBytes=read;r.BodyMs=(int)bodyClock.ElapsedMilliseconds;
+  if(!r.BodyComplete)b.AppendLine("Чтение прервано после "+read+" Б за "+r.BodyMs+" мс.");
  }
  b.AppendLine("Прочитано "+read+" байт (лимит 64 КиБ) за "+clock.ElapsedMilliseconds+" мс");
  if(!String.IsNullOrWhiteSpace(o.Expected)&&Encoding.UTF8.GetString(buf,0,read).IndexOf(o.Expected,StringComparison.OrdinalIgnoreCase)<0){r.Stage="Содержимое";throw new Exception("В начале страницы не найден ожидаемый текст UTF-8.");}

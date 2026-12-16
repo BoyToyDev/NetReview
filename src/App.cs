@@ -49,7 +49,7 @@ public partial class App {
  Files();SetupTray();SetupCapture();Controls();Setup14();SetupNetwork();
  w.StateChanged+=(s,e)=>{if(w.WindowState==WindowState.Minimized&&On("Min"))Hide();};
  w.Closing+=(s,e)=>{if(!exit&&stop!=null&&On("Live")&&On("Close")){e.Cancel=true;Hide();return;}exit=true;EndCapture();CancelAll();tray.Visible=false;tray.Dispose();foreach(var icon in icons.Values)icon.Dispose();};
- Setup15(); Microsoft.Win32.SystemEvents.PowerModeChanged+=(s,e)=>UI(()=>{if(stop==null)return;if(e.Mode==D.PowerModes.Suspend){muting=true;Log("Сон • измерения приостановлены");}if(e.Mode==D.PowerModes.Resume){muting=false;foreach(var t in targets){t.Pending=null;t.LastGood=null;t.Detector=new Incident();t.Losses.Clear();t.Next=DateTime.UtcNow.AddSeconds(10);}Log("Пробуждение • пауза 10 секунд");}});
+ Setup15();Setup18(); Microsoft.Win32.SystemEvents.PowerModeChanged+=(s,e)=>UI(()=>{if(stop==null)return;if(e.Mode==D.PowerModes.Suspend){muting=true;Log("Сон • измерения приостановлены");}if(e.Mode==D.PowerModes.Resume){muting=false;foreach(var t in targets){t.Pending=null;t.LastGood=null;t.Detector=new Incident();t.Losses.Clear();t.Next=DateTime.UtcNow.AddSeconds(10);}Log("Пробуждение • пауза 10 секунд");}});
  }
  void Apply(Options o){loading=true;foreach(var f in typeof(Options).GetFields()){
  var el=w.FindName(f.Name);if(el is TextBox)((TextBox)el).Text=f.GetValue(o).ToString();if(el is CheckBox)((CheckBox)el).IsChecked=(bool)f.GetValue(o);}
@@ -63,6 +63,8 @@ public partial class App {
 
  return o;}
  class MonitorItem {
+ public Task<List<Result>> Prior;
+ public int Alerts,Incidents,PreviousLevel;public TimeSpan Downtime,Longest;public DateTime FirstMeasurement,LastMeasurement;
  public Series Series=new Series();public Result LastGood;public IncidentCard Pending;public List<string> Changes=new List<string>();public Uri U;public Route Path=new Route();public Incident Detector=new Incident();public List<Result> Items=new List<Result>();public DateTime Next,LastIp;public string Journal="",Marker="",Ext="",Route="",Session=Guid.NewGuid().ToString("N");public int Total,Good;public bool Poor,DbFailed;public Queue<int> Losses=new Queue<int>();
  public Result Latest{get{return Items.LastOrDefault();}}
  }
@@ -80,11 +82,13 @@ public partial class App {
   cfg.Db=true;Get<CheckBox>("Db").IsChecked=true;Get<CheckBox>("Db").IsEnabled=false;
  }
  Remember(urls);targets=urls.Select(u=>new MonitorItem{U=u}).ToList();last=null;
+ foreach(var target in targets)target.Prior=ReadPrior(cfg,target.U.GetLeftPart(UriPartial.Path));
+ Label("ReviewTarget","Ожидание первого измерения");Box("ReviewText").Clear();Get<Canvas>("ReviewGraph").Children.Clear();Label("ReviewCounts","");Get<TextBlock>("ReviewLevel").SetResourceReference(TextBlock.ForegroundProperty,"Strong");Label("ReviewLevel","Идёт проверка");
  timeline.Clear();cards.Clear();CurrentEvents();ShowPath(null);foreach(var t in targets)t.Path.Changed=line=>UI(()=>RouteChanged(t,line));var list=Get<ComboBox>("Select");list.ItemsSource=targets.Select(t=>t.U.GetLeftPart(UriPartial.Path)).ToList();Get<ComboBox>("RouteSelect").ItemsSource=list.ItemsSource;list.SelectedIndex=0;Get<ComboBox>("RouteSelect").SelectedIndex=0;
  paused=false;Get<Button>("Pause").Content="Пауза";Box("Events").Clear();Box("Details").Text="Идёт проверка…";Box("Mtr").Clear();Get<TextBlock>("Summary").SetResourceReference(TextBlock.ForegroundProperty,"Strong");Label("PeriodLabel","Ожидание первого измерения");Label("Summary","Выполняется диагностика");Label("Status",live?"Наблюдение • автоматическая запись в SQLite":"Начало проверки");
  stop=new CancellationTokenSource();if(live&&cfg.Duration>0)stop.CancelAfter(TimeSpan.FromMinutes(Math.Min(cfg.Duration,30000)));
  Get<Button>("Run").IsEnabled=false;Get<Button>("Stop").IsEnabled=true;Get<CheckBox>("Live").IsEnabled=false;
- Busy();IconState("blue","Идёт проверка");if(live)Tab(1);else Tab(0);
+ Busy();IconState("blue","Идёт проверка");if(Page!=10){if(live)Tab(1);else Tab(0);}
  RunAll(live,"",stop.Token);}
  async void RunAll(bool live,string token,CancellationToken ct){
  try{await Task.WhenAll(targets.Select(t=>Monitor(t,live,token,ct)));}
@@ -127,6 +131,11 @@ public partial class App {
  if(live&&!t.Poor&&poor&&ev=="")ev="Ухудшение качества ICMP";t.Poor=poor;
  r.Event=(ev+" "+t.Marker).Trim();t.Marker="";
  if(live)AddCase(t,r,started,wasDown);
+ var prior=await t.Prior;ct.ThrowIfCancellationRequested();
+ r.Analysis=Review.Evaluate(r,o,t.Items.AsEnumerable().Reverse().Concat(prior));
+
+ if(t.Total==0)t.FirstMeasurement=started;t.LastMeasurement=started;
+ TrackReview(t,r,o,live,wasDown);
  Point(t.U.Host,r.Stage,r.State+" "+r.Code+" • "+r.Ms+" мс   "+r.Event);
  t.Series.Add(r);t.Total++;if(r.Ok)t.Good++;t.Items.Add(r);if(t.Items.Count>100)t.Items.RemoveAt(0);
  if(ev!="")Notify(t.U.Host+" • "+ev,r.Stage+"   "+r.Code+"   "+r.External);
@@ -134,7 +143,7 @@ public partial class App {
  if(t==Current()){Paint();Label("Status",live?"Наблюдение • следующая проверка "+t.Next.ToLocalTime().ToString("HH:mm:ss"):"Измерение завершено");}
  UpdateIcon();
  if(o.Db)try{
-  using(var db=new Store(Data.Full(o.Database)))db.Save(r);
+  using(var db=new Store(Data.Full(o.Database)))SaveMeasurement(db,r,o.ReviewKeep);
   if(t.DbFailed){Log("Запись в SQLite возобновлена");t.DbFailed=false;Get<CheckBox>("Db").Content="Записывать в историю";}
  }catch(Exception e){
   if(!live)o.Db=false;
@@ -190,8 +199,8 @@ public partial class App {
  void RenderLive(MonitorItem t){if(t.Latest!=null && (Box("Details").VerticalOffset>0||Box("Details").SelectionLength>0))return;
  RefreshLog(Box("Details"),Explain.Parts(t.Journal)+Explain.Section("Маршрут и потери",t.Route));}
  void Paint(){var t=Current();if(t==null)return;RefreshLog(Box("Mtr"),t.Route);ShowPath(t.Path);last=t.Latest;PaintChart();
- if(last==null){Label("Stats","Ожидание первого результата…");return;}
+ if(last==null){Label("ReviewTarget",t.U.Host);Box("ReviewText").Clear();Label("ReviewLevel","Ожидание измерения");Label("ReviewCounts","");graphTarget=null;PaintReviewGraph();Label("Stats","Ожидание первого результата…");return;}
  Label("Stats",String.Format("{0}    •    {1} из {2} успешных    •    {3:P1}    •    {4}",t.U.Host,t.Good,t.Total,(double)t.Good/t.Total,last.State));
- Label("Summary",last.Target+"    /    "+last.State+"    ·    "+last.Stage+" "+last.Code);RefreshLog(Box("Details"),last.Report());ColorResult(last);}
+ Label("Summary",last.Target+"    /    "+last.State+"    ·    "+last.Stage+" "+last.Code);RefreshLog(Box("Details"),last.Report());ColorResult(last);ShowReview(last,t);}
 }
 

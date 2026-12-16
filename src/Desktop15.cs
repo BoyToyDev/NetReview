@@ -64,7 +64,7 @@ public partial class App {
   try{
    Label("UpdateInfo","Проверяю выпуски на GitHub…");
    using(var wc=new WebClient()){
-    wc.Headers["User-Agent"]="NetReview/1.7.0";
+    wc.Headers["User-Agent"]="NetReview/1.8.0";
     var job=wc.DownloadStringTaskAsync("https://api.github.com/repos/BoyToyDev/NetReview/releases/latest");
     if(await Task.WhenAny(job,Task.Delay(8000))!=job){wc.CancelAsync();throw new TimeoutException("GitHub не ответил за 8 секунд");}
     var tag=(string)Data.Read<Dictionary<string,object>>(await job)["tag_name"];
@@ -95,7 +95,7 @@ public partial class App {
   };
   w.Closing+=(s,e)=>{if(!e.Cancel)SaveLayout();};
   w.Loaded+=(s,e)=>{if(On("Updates"))CheckVersion();};
-  string[] logs={"Details","Events","Mtr","ToolLog","Pcap",null,null,null,"Card","Adapters"};
+  string[] logs={"Details","Events","Mtr","ToolLog","Pcap",null,null,null,"Card","Adapters","ReviewText"};
   foreach(var name in logs.Concat(new[]{"OsLog","Changes"}).Where(x=>x!=null)){
    var box=Box(name);
    if(name=="Details"||name=="Events"||name=="ToolLog"){

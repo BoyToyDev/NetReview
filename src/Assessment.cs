@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -85,9 +85,6 @@ public static class Assessment
 
         if (r.PingSent > r.PingReceived)
             rows.Add(new Finding("Потери в сети", Unknown, measured.Trim() + " ICMP может обрабатываться с меньшим приоритетом."));
-        rows.Add(new Finding("Сетевая фильтрация", r.Ok && http && code < 400 ? "Нет признаков" : Unknown,
-            http ? response + " По коду ответа нельзя определить источник сетевых ограничений." :
-            "По одному замеру причину установить нельзя."));
         return rows.ToArray();
     }
 

@@ -35,10 +35,10 @@ public partial class App {
  void Export(Result r){if(r==null)throw new Exception("Пока нет результатов.");
  string folder=Data.Full(Box("Folder").Text);Directory.CreateDirectory(folder);
  var d=new D.SaveFileDialog{InitialDirectory=folder,FileName=ReportName(r),Filter="HTML|*.html|JSON|*.json|TXT|*.txt|CSV|*.csv",FilterIndex=Get<ComboBox>("Format").SelectedIndex+1};if(d.ShowDialog(w)==true){Data.Write(d.FileName,Data.Export(r,new[]{"HTML","JSON","TXT","CSV"}[d.FilterIndex-1]));Label("Status","Сохранено   "+d.FileName);}}
- void OpenRecord(Result r){if(stop!=null)throw new Exception("Остановите проверку перед просмотром отдельного отчёта.");last=r;ColorResult(r);Box("Details").Text=r.Report();Box("Mtr").Text=r.Route;Label("Summary","Из истории   ·   "+r.Date);Tab(0);}
+ void OpenRecord(Result r){if(stop!=null)throw new Exception("Остановите проверку перед просмотром отдельного отчёта.");last=r;ShowReview(r,null);ColorResult(r);Box("Details").Text=r.Report();Box("Mtr").Text=r.Route;Label("Summary","Из истории   ·   "+r.Date);Tab(0);}
  void Browse(string name,string url){Click(name,()=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true}));}
  void Files(){
- Click("Save",()=>{if(last==null)throw new Exception("Нет результата.");using(var db=new Store(dbpath))db.Save(last);Label("Status","Записано в историю");});
+ Click("Save",()=>{if(last==null)throw new Exception("Нет результата.");using(var db=new Store(dbpath))SaveMeasurement(db,last,On("ReviewKeep"));Label("Status","Записано в историю");});
  Click("Export",()=>Export(last));Click("Copy",()=>Clipboard.SetText(Box("Details").Text));
  Click("History",()=>Tab(5));Click("Refresh",Refresh);Click("HistoryStats",ShowStats);Click("Outages",Outages);Click("Delete",()=>Delete(false));Click("Clear",()=>Delete(true));
  Get<TabControl>("Tabs").SelectionChanged+=(s,e)=>{if(e.OriginalSource==s&&Get<TabControl>("Tabs").SelectedIndex==5)Safe(Refresh);};
@@ -76,7 +76,7 @@ public partial class App {
   string body=await Task.Run(()=>{
    string first=dump.Read(a,filter,subs);if(b=="")return first;
    string next=second.Read(b,filter,subs);
-   return "СРАВНЕНИЕ   A / B\r\n"+String.Join("\r\n",first.Split('\n').Take(3))+"\r\n"+String.Join("\r\n",next.Split('\n').Take(3))+"\r\n\r\n"+first+"\r\n\r\n"+next;
+   return Evidence.Pairs(dump.Flows,second.Flows)+"\r\nСРАВНЕНИЕ   A / B\r\n"+String.Join("\r\n",first.Split('\n').Take(3))+"\r\n"+String.Join("\r\n",next.Split('\n').Take(3))+"\r\n\r\n"+first+"\r\n\r\n"+next;
   });
   if(exit)return;
   var flows=dump.Flows;foreach(var f in flows)f.Source="A";

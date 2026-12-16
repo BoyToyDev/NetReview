@@ -99,6 +99,7 @@ public partial class App
         var lines=r.ControlSummary.Split(new[]{"\r\n"},StringSplitOptions.RemoveEmptyEntries).Skip(1).ToArray();
         if(lines.Length==0)return;
         int ok=lines.Count(x=>x.Contains("   Успешно   "));
+        r.ControlTotal=lines.Length;r.ControlOk=ok;
         string note=String.Format("Ответили успешно {0} из {1}. ",ok,lines.Length);
         if(ok>0&&!r.Ok)note+="Во время сбоя часть других сайтов открывалась.";
         if(ok==0&&!r.Ok)note+="Проблема затронула и другие адреса. Проверьте локальную сеть и шлюз.";

@@ -41,16 +41,16 @@ public class Snapshot {
  }
 }
 public partial class App {
- class Bucket {public int Count,Errors,Max;public string First,Last;}
+ class Bucket {public int Count,Errors,Max,Anomalies,Highest=-1;public string First,Last;}
  class Series {
   public List<Bucket> Bins=new List<Bucket>();int step=1;
   public void Add(Result r){
    if(Bins.Count==600&&Bins.Last().Count==step){
-    for(int i=0;i<300;i++){var a=Bins[2*i];var b=Bins[2*i+1];a.Count+=b.Count;a.Errors+=b.Errors;a.Max=Math.Max(a.Max,b.Max);a.Last=b.Last;Bins[i]=a;}
+    for(int i=0;i<300;i++){var a=Bins[2*i];var b=Bins[2*i+1];a.Count+=b.Count;a.Errors+=b.Errors;a.Anomalies+=b.Anomalies;a.Highest=Math.Max(a.Highest,b.Highest);a.Max=Math.Max(a.Max,b.Max);a.Last=b.Last;Bins[i]=a;}
     Bins.RemoveRange(300,300);step*=2;
    }
    if(Bins.Count==0||Bins.Last().Count==step)Bins.Add(new Bucket{First=r.Date});
-   var item=Bins.Last();item.Count++;if(!r.Ok)item.Errors++;item.Max=Math.Max(item.Max,r.Ms);item.Last=r.Date;
+   var item=Bins.Last();item.Count++;if(r.Analysis!=null){item.Highest=Math.Max(item.Highest,r.Analysis.Level);if(r.Analysis.Level>=2)item.Anomalies++;}if(!r.Ok)item.Errors++;item.Max=Math.Max(item.Max,r.Ms);item.Last=r.Date;
   }
  }
  void PaintChart(){

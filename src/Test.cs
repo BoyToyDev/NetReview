@@ -10,7 +10,7 @@ public partial class App{
  var image=new System.Windows.Media.Imaging.RenderTargetBitmap(1160,760,96,96,System.Windows.Media.PixelFormats.Pbgra32);
  image.Render(panel);var enc=new System.Windows.Media.Imaging.PngBitmapEncoder();enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));using(var stream=File.Create(name+".png"))enc.Save(stream);
 };
- snapshot("ui-check");
+ snapshot("ui-check");Tests18(snapshot);
  var sample = new Result {
      Date="Пример отчёта", Target="https://example.org/", Stage="TLS", State="Ошибка",
      Ip="192.0.2.1", TcpConnected=true, TlsRequested=true, WebRequested=true,
@@ -18,7 +18,7 @@ public partial class App{
      Conclusion="TCP подключён. За 3,5 секунды не удалось согласовать TLS 1.2. HTTP-запрос не отправлялся.",
      Details="DNS   192.0.2.1\r\nTCP   Подключено за 46 мс\r\nTLS   Превышено время ожидания"
  };
- sample.Findings=Assessment.Evaluate(sample);
+ sample.Known=true;sample.TlsEvents="TLS   2 мс   → ClientHello";sample.Analysis=Review.Evaluate(sample,Read(),new Result[0]);sample.Findings=Assessment.Evaluate(sample);
  Box("Target").Text="example.org";
  Label("Summary","Пример   /   Превышено время ожидания TLS");
  Box("Details").Text=sample.Report();
@@ -59,9 +59,3 @@ public partial class App{
  foreach(var path in Directory.GetFiles(tmp))File.Delete(path);Directory.Delete(tmp);
  tray.Visible=false;tray.Dispose();File.WriteAllText("test-ok.txt",route.Body);
  }}
-
-
-
-
-
-
