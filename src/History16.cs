@@ -38,8 +38,8 @@ public partial class App {
  }
  void ShowStats(){
   if(opened!=dbpath)Refresh();
-  var rows=Grid.SelectedItems.Count>0?Grid.SelectedItems.Cast<Record>():Grid.Items.Cast<Record>();
-  var ids=new HashSet<long>(rows.Select(x=>x.ID));
+  var rows=Grid.SelectedItems.Count>0?Grid.SelectedItems.Cast<SessionRow>():Grid.Items.Cast<SessionRow>();
+  var ids=new HashSet<long>(rows.SelectMany(x=>x.Rows).Select(x=>x.Id));
   if(ids.Count==0)throw new Exception("Нет записей. Включите запись в историю или измените поиск.");
   string text=HistoryStats(saved.Where(x=>ids.Contains(x.Id)));
   var d=new Window{Owner=w,Title="NetReview  •  Сводка по сайтам и сетям",Width=Math.Min(w.ActualWidth,920),Height=Math.Min(w.ActualHeight,640),MinWidth=540,MinHeight=340,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=(Brush)w.FindResource("Panel"),Foreground=(Brush)w.FindResource("Ink")};

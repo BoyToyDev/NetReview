@@ -8,7 +8,7 @@ public partial class App {
   if(Newer("v"+typeof(App).Assembly.GetName().Version.ToString(3))||!Newer("v999.0.0")||Newer("garbage"))throw new Exception("Version compare");
   var c=new IncidentCard{Failure=Snapshot.Take(new Result{Date="2026-01-01 12:00:01",Stage="TLS",ErrorKind="TimedOut",Gateway="example gateway"})};
   var report=Data.Read<IncidentCard>(Data.Json(c)).Text();
-  if(!report.Contains("TimedOut")||!report.Contains("example gateway")||!report.Contains("Успешного замера до сбоя нет"))throw new Exception("First failure");
+  if(!report.Contains("Тайм-аут")||!report.Contains("example gateway")||!report.Contains("Успешного замера до сбоя нет"))throw new Exception("First failure");
   if(String.IsNullOrEmpty(LocalHealth.Stats())||String.IsNullOrEmpty(LocalHealth.Stats()))throw new Exception("Adapter stats");
   var db=Data.Full("incident-test.db");
   using(var store=new Store(db)){

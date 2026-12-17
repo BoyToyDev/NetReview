@@ -5,19 +5,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Controls;
 
-public class IncidentCard
+public partial class IncidentCard
 {
     public string Key="", Site="", Stage="", FirstError="", Address="", Control="", Note="", Changes="";
-    public DateTime Start,Latest,End;
+    public DateTime Start,Latest,End,Confirmed,Attempt;public Snapshot Candidate;public string Session="";
     public int Failed;public Snapshot Before,Failure,After;
-    public string Text(){
-        var duration=(End==default(DateTime)?Latest:End)-Start;
-        return Site+"\r\n"+(End==default(DateTime)?"Восстановление не подтверждено":"Связь восстановлена")+
-            "\r\nНачало   "+Start.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")+
-            "\r\n"+(End==default(DateTime)?"Последний замер   ":"Подтверждено   ")+(End==default(DateTime)?Latest:End).ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")+
-            "\r\nИнтервал   "+(duration.Days>0?duration.Days+" дн. ":"")+duration.ToString(@"hh\:mm\:ss")+"   •   ошибок "+Failed+
-            "\r\nЭтап   "+Stage+"   •   IP   "+Address+Explain.Section("Первый сбой",FirstError)+Explain.Section("Сравнение замеров",Snapshot.Compare(Before,Failure,After))+Explain.Section("Контрольные сайты",Control)+Explain.Section("Изменения",Changes)+Explain.Section("Заметки",Note);
-    }
+    public string Text(){return Brief()+"\r\n\r\nСравнение замеров\r\n"+Comparison()+"\r\n"+Control+"\r\n"+Changes;}
     public override string ToString(){return Start.ToLocalTime().ToString("dd.MM HH:mm:ss")+"   "+Site+"   "+(End==default(DateTime)?"• нет подтверждения":"• восстановлено");}
 }
 public class HistoryPoint
@@ -31,38 +24,19 @@ public partial class App
 {
     List<HistoryPoint> timeline=new List<HistoryPoint>();
     Dictionary<string,IncidentCard> cards=new Dictionary<string,IncidentCard>();
-    bool fromHistory;
+
     string selectedCase;
     List<Uri> controlSites=new List<Uri>();
     Task<string> groupTask;DateTime groupCheck;
     void Point(string site,string stage,string message){
         timeline.Add(new HistoryPoint{Время=DateTime.Now.ToString("dd.MM HH:mm:ss"),Ресурс=site,Этап=stage,Событие=message});
         if(timeline.Count>3000)timeline.RemoveRange(0,100);
-        if(Page==8&&!fromHistory)ShowEvents();
+        if(Page==1)ShowEvents();
     }
-    void ShowEvents(){
-        if(fromHistory)return;
-        var filter=Box("EventFilter").Text.Trim();
-        Get<DataGrid>("Timeline").ItemsSource=timeline.AsEnumerable().Reverse().Where(e=>(e.Ресурс+" "+e.Этап+" "+e.Событие).IndexOf(filter,StringComparison.OrdinalIgnoreCase)>=0).Take(600).ToList();
-    }
-    void ShowCases(IEnumerable<IncidentCard> values){
-        var box=Get<ComboBox>("Cases");
-        var list=values.OrderByDescending(x=>x.Start).ToList();
-        string keep=selectedCase;
-        box.ItemsSource=list;box.SelectedItem=list.FirstOrDefault(x=>x.Key==keep)??list.FirstOrDefault();
-        if(list.Count==0)Box("Card").Text="Подтверждённых сбоев пока нет. Порог ошибок задаётся в настройках.";
-    }
-    void CasesFromHistory(){
-        Refresh();fromHistory=true;
-        var source=saved.Where(x=>x.Card!=null).GroupBy(x=>x.Card.Key).Select(x=>x.OrderByDescending(y=>y.Card.Latest).First().Card);
-        ShowCases(source);
-        Get<DataGrid>("Timeline").ItemsSource=saved.Select(r=>new HistoryPoint{Время=r.Date,Ресурс=r.Target,Этап=r.Stage,Событие=r.State+" "+r.Code+" "+r.Event+" "+r.ControlSummary+" "+r.RouteEvents}).ToList();
-        Label("EventMode","История SQLite • последние сохранённые измерения");Box("EventFilter").IsEnabled=false;
-    }
-    void CurrentEvents(){fromHistory=false;Box("EventFilter").IsEnabled=true;ShowCases(cards.Values);ShowEvents();Label("EventMode","Текущий запуск • до 600 последних совпадений");}
+    void CurrentEvents(){ShowCases19();}
     static void StepCard(MonitorItem t,Result r,DateTime at,bool wasDown){
         if(!r.Ok){
-            if(t.Pending==null)t.Pending=new IncidentCard{Before=Snapshot.Take(t.LastGood),Failure=Snapshot.Take(r),Key=Guid.NewGuid().ToString("N"),Site=r.Target,Start=at,Address=r.Ip,FirstError=r.Conclusion,Stage=r.Stage,Control=r.ControlSummary};
+            if(t.Pending==null)t.Pending=new IncidentCard{Session=r.Session,Before=Snapshot.Take(t.LastGood),Failure=Snapshot.Take(r),Key=Guid.NewGuid().ToString("N"),Site=r.Target,Start=at,Address=r.Ip,FirstError=r.Conclusion,Stage=r.Stage,Control=r.ControlSummary};
             t.Pending.Failed++;
         }
         if(r.Ok&&!t.Detector.Down)t.LastGood=r;
@@ -70,9 +44,11 @@ public partial class App
         var c=t.Pending;c.Latest=at;
         if(!String.IsNullOrEmpty(r.RouteEvents))c.Changes=(c.Changes+"\r\n"+r.RouteEvents).Trim();
         if(c.Changes.Length>4000)c.Changes=c.Changes.Substring(c.Changes.Length-4000);
-        if(!String.IsNullOrEmpty(r.Event))c.Note=(c.Note+"\r\n"+r.Event).Trim();
+        if((r.Event??"").Contains("Проблема замечена"))c.Note=(c.Note+"\r\n"+r.Event).Trim();
         if(c.Note.Length>2000)c.Note=c.Note.Substring(c.Note.Length-2000);
-        if(wasDown&&!t.Detector.Down){c.End=at;c.After=Snapshot.Take(r);}
+        if(!r.Ok){c.Candidate=null;c.Attempt=default(DateTime);}
+        else if(wasDown&&c.Candidate==null){c.Attempt=at;c.Candidate=Snapshot.Take(r);}
+        if(wasDown&&!t.Detector.Down){c.End=c.Attempt;c.After=c.Candidate;c.Confirmed=at;c.Candidate=null;}
         if(t.Detector.Down||wasDown)r.Card=Data.Read<IncidentCard>(Data.Json(c));
         if(r.Ok&&!t.Detector.Down)t.Pending=null;
     }
@@ -92,7 +68,7 @@ public partial class App
         var stamp=DateTime.Now;
         var values=await Task.WhenAll(controlSites.Select(x=>Control(x,cfg.Timeout,ct)));
         string text=stamp.ToString("HH:mm:ss")+"   "+cfg.GroupName+"\r\n"+String.Join("\r\n",values);
-        ct.ThrowIfCancellationRequested();Point(cfg.GroupName,"Контроль",String.Join(" | ",values));return text;
+        ct.ThrowIfCancellationRequested();return text;
     }
     static void IncludeControls(Result r){
         if(String.IsNullOrEmpty(r.ControlSummary)||r.Findings==null)return;
@@ -116,7 +92,7 @@ public partial class App
         if(r.Card!=null){
             cards[r.Card.Key]=r.Card;
             if(cards.Count>500)cards.Remove(cards.Values.OrderBy(x=>x.Latest).First().Key);
-            if(!fromHistory)ShowCases(cards.Values);
+            if(Page==8)ShowCases19();
         }
     }
     void RouteChanged(MonitorItem t,string s){
@@ -129,14 +105,6 @@ public partial class App
         Get<ComboBox>("Span").SelectedIndex=0;
         foreach(var key in new[]{"Span","HopIndex"})Get<ComboBox>(key).SelectionChanged+=(s,e)=>DrawRoute();
         Get<Canvas>("HopGraph").SizeChanged+=(s,e)=>DrawRoute();
-        Get<ComboBox>("Cases").SelectionChanged+=(s,e)=>{
-            var c=Get<ComboBox>("Cases").SelectedItem as IncidentCard;
-            if(c!=null){bool same=selectedCase==c.Key;selectedCase=c.Key;if(same)RefreshLog(Box("Card"),c.Text());else Box("Card").Text=c.Text();}};
-        Click("SavedCases",CasesFromHistory);Click("ThisRun",CurrentEvents);
-        Click("OpenCases",()=>{Tab(8);CurrentEvents();});
-        Click("CopyCard",()=>System.Windows.Clipboard.SetText(Box("Card").Text));
-        Box("EventFilter").TextChanged+=(s,e)=>ShowEvents();
-        Get<TabControl>("Tabs").SelectionChanged+=(s,e)=>{if(e.OriginalSource==s&&Page==8&&!fromHistory)CurrentEvents();};
-        CurrentEvents();
+        Click("OpenCases",()=>Tab(8));
     }
 }

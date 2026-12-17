@@ -22,7 +22,7 @@ public partial class Options {
  public string Format="HTML";
 }
 public partial class Result {
- public string ControlSummary="",RouteEvents="",DnsSummary="";public IncidentCard Card;
+ public double[] RouteTotals; public bool Monitoring; public int RunMode; public string ControlSummary="",RouteEvents="",DnsSummary="";public IncidentCard Card;
  public string Date="",Target="",State="",Stage="",Ip="",Network="",External="",Details="",Route="",Profile="",Session="",Event="",Comment="",Code="";
  public int DnsMs=-1,TcpMs=-1,TlsMs=-1; public string Gateway="",TlsEvents="";
  public int Ms,Loss=-1,Avg=-1;
@@ -58,9 +58,10 @@ public class Store:IDisposable {
  [DllImport(dll,CallingConvention=CallingConvention.Cdecl)]static extern int sqlite3_finalize(IntPtr s);
  [DllImport(dll,CallingConvention=CallingConvention.Cdecl)]static extern IntPtr sqlite3_column_text16(IntPtr s,int i);
  [DllImport(dll,CallingConvention=CallingConvention.Cdecl)]static extern long sqlite3_column_int64(IntPtr s,int i);
+ [DllImport("winsqlite3.dll",CallingConvention=CallingConvention.Cdecl)]static extern int sqlite3_busy_timeout(IntPtr db,int ms);
  public Store(string path){
  Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
- try{Check(sqlite3_open16(path,out db));Run("CREATE TABLE IF NOT EXISTS netreview(id INTEGER PRIMARY KEY AUTOINCREMENT,body TEXT NOT NULL)");}catch{Dispose();throw;}
+ try{Check(sqlite3_open16(path,out db));Check(sqlite3_busy_timeout(db,2500));Run("CREATE TABLE IF NOT EXISTS netreview(id INTEGER PRIMARY KEY AUTOINCREMENT,body TEXT NOT NULL)");}catch{Dispose();throw;}
  }
  void Check(int n){if(n!=0)throw new Exception("SQLite: "+Marshal.PtrToStringUni(sqlite3_errmsg16(db)));}
  public List<Result> Run(string sql){IntPtr s;Check(sqlite3_prepare16_v2(db,sql,-1,out s,IntPtr.Zero));var list=new List<Result>();try{int code;while((code=sqlite3_step(s))==100){var r=Data.Read<Result>(Marshal.PtrToStringUni(sqlite3_column_text16(s,1)));r.Id=sqlite3_column_int64(s,0);list.Add(r);}if(code!=101)Check(code);}finally{sqlite3_finalize(s);}return list;}
@@ -71,11 +72,11 @@ public class Incident {
  public static string Duration(TimeSpan value){
   return (value.Days>0?value.Days+" дн. ":"")+value.ToString(@"hh\:mm\:ss");
  }
- public int Bad,Good;public DateTime First,Last;public bool Down;
+ public int Bad,Good;public DateTime First,Last,FirstGood;public bool Down;
  public string Update(bool ok,Options o,DateTime now){
  if(!ok){Good=0;if(Bad++==0)First=now;if(!Down && Bad>=o.Fail){Down=true;Last=now;return "Сбой с "+First.ToLocalTime().ToString("HH:mm:ss");}
  if(Down && o.Repeat>0 && (now-Last).TotalMinutes>=o.Repeat){Last=now;return "Сбой продолжается с "+First.ToLocalTime().ToString("HH:mm:ss");}}
- else {if(!Down)Bad=0;if(++Good>=o.Recover && Down){Down=false;Bad=0;return "Восстановлено через "+Duration(now-First);}}
+ else {if(!Down)Bad=0;if(Good==0)FirstGood=now;if(++Good>=o.Recover && Down){Down=false;Bad=0;return "Восстановлено через "+Duration(FirstGood-First);}}
  return "";
  }
 }

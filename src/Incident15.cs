@@ -9,10 +9,11 @@ using System.Threading;
 using System.Threading.Tasks;
 
 public class Snapshot {
+ public double[] RouteTotals;
  public string Date,Ip,External,Network,Gateway,Route,Control,Tcp,Tls,Http,Ping,Dns;
  public static Snapshot Take(Result r){
   if(r==null)return null;
-  return new Snapshot{Date=r.Date,Ip=r.Ip,External=r.External,Network=r.Network,Gateway=r.Gateway,Route=r.Route,Control=r.ControlSummary,
+  return new Snapshot{RouteTotals=r.RouteTotals,Date=r.Date,Ip=r.Ip,External=r.External,Network=r.Network,Gateway=r.Gateway,Route=r.Route,Control=r.ControlSummary,
    Dns=r.DnsMs<0?"—":r.DnsMs+" мс",Ping=r.PingSent==0?"—":r.PingReceived+"/"+r.PingSent,
    Tcp=r.TcpConnected?r.TcpMs+" мс":r.Stage=="TCP"?r.ErrorKind:"—",
    Tls=r.TlsConnected?r.TlsMs+" мс":r.Stage=="TLS"?r.ErrorKind:"—",
@@ -51,15 +52,6 @@ public partial class App {
    }
    if(Bins.Count==0||Bins.Last().Count==step)Bins.Add(new Bucket{First=r.Date});
    var item=Bins.Last();item.Count++;if(r.Analysis!=null){item.Highest=Math.Max(item.Highest,r.Analysis.Level);if(r.Analysis.Level>=2)item.Anomalies++;}if(!r.Ok)item.Errors++;item.Max=Math.Max(item.Max,r.Ms);item.Last=r.Date;
-  }
- }
- void PaintChart(){
-  var t=Current();var c=Get<Canvas>("Chart");c.Children.Clear();if(t==null||t.Series.Bins.Count==0)return;
-  var list=t.Series.Bins;double wBar=c.ActualWidth/Math.Max(20,list.Count),max=Math.Max(1,list.Max(x=>x.Max));int i=0;
-  Label("PeriodLabel",list[0].First+"   →   "+list.Last().Last+"    •    пик "+max+" мс");
-  foreach(var b in list){
-   var bar=new System.Windows.Shapes.Rectangle{Width=Math.Max(1,wBar-1),Height=b.Errors==0?Math.Max(4,90*b.Max/max):92,Fill=b.Errors==0?Brushes.Teal:b.Errors==b.Count?Brushes.IndianRed:Brushes.DarkOrange,ToolTip=b.First+" — "+b.Last+"\nОшибок "+b.Errors+" из "+b.Count+"   •   до "+b.Max+" мс"};
-   Canvas.SetBottom(bar,0);Canvas.SetLeft(bar,wBar*i++);c.Children.Add(bar);
   }
  }
  static async Task<string> Families(Uri u,int timeout,CancellationToken ct){

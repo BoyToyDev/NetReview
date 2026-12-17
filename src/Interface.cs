@@ -43,7 +43,7 @@ public partial class App {
  }
  int Page{get{return Get<TabControl>("Tabs").SelectedIndex;}}
  void Busy(){
- bool run=stop!=null,active=run||other!=null,live=run&&On("Live");
+ bool run=stop!=null,active=run||other!=null||side!=null,live=run&&monitoring;
  bool local=(Page==1&&(!active||live))||(Page==2&&(!active||routeOnly||live))||(Page==3&&(!active||(other!=null&&!routeOnly)));
  foreach(var key in new[]{"Run","Stop","Pause"})Get<Button>(key).Visibility=local?Visibility.Collapsed:Visibility.Visible;
  Get<ComboBox>("Select").Visibility=targets.Count>0?Visibility.Visible:Visibility.Collapsed;
@@ -60,11 +60,15 @@ public partial class App {
  Get<Button>("ToolCancel").IsEnabled=other!=null&&!routeOnly;
  Get<Button>("Mark").IsEnabled=Get<Button>("Now").IsEnabled=live&&!paused;
  Get<ComboBox>("RouteSelect").IsEnabled=!routeOnly&&targets.Count>1&&Get<ComboBox>("RouteSelect").ItemsSource==Get<ComboBox>("Select").ItemsSource;
- Box("Target").IsReadOnly=active;
+ Box("Target").IsReadOnly=active&&!live||side!=null;
+ Get<Button>("Pause").Visibility=Visibility.Collapsed;
+ Get<Button>("Run").IsEnabled=(!active||live&&Page==0)&&side==null;
+ Get<Button>("Stop").IsEnabled=live?side!=null:active;
+ foreach(var k in new[]{"Period","Duration"})Box(k).IsReadOnly=live;
  foreach(var key in new[]{"Pause","PauseLive","PauseRoute"})Get<Button>(key).Content=(routeOnly?routePaused:live&&paused)?"Продолжить":"Пауза";
  }
  void Launch(){if(Page==10){Get<CheckBox>("ReviewOn").IsChecked=true;Start();}else if(Page==1)StartLive();else if(Page==2)StartRoute(true);else if(Page==3)Tool("Port");else Start();}
- void StartLive(){Get<CheckBox>("Live").IsChecked=true;Get<CheckBox>("Web").IsChecked=true;Get<CheckBox>("Tcp").IsChecked=true;Start();}
+ void StartLive(){Start(true);}
  void CancelAll(){if(other!=null){other.Cancel();Label("Status","Отмена…");}Stop();}
  void RoutePause(){routePaused=!routePaused;Label("Status",routePaused?"Маршрут • пауза":"Измерение маршрута");Busy();}
  Uri OneTarget(){var v=Box("Target").Text.Trim();if(v.Length==0||v.Contains(";"))throw new Exception("Введите один адрес в верхней строке.");return Probe.Parse(v);}

@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 using System.Diagnostics;
 public partial class App {
  class LayoutData {
-  public double Width,Height;
+  public double Width,Height; public Dictionary<string,double> Splits=new Dictionary<string,double>();
   public Dictionary<string,double> Widths=new Dictionary<string,double>();
   public List<string> Hosts=new List<string>();
  }
@@ -64,7 +64,7 @@ public partial class App {
   try{
    Label("UpdateInfo","Проверяю выпуски на GitHub…");
    using(var wc=new WebClient()){
-    wc.Headers["User-Agent"]="NetReview/1.8.0";
+    wc.Headers["User-Agent"]="NetReview/1.9.0";
     var job=wc.DownloadStringTaskAsync("https://api.github.com/repos/BoyToyDev/NetReview/releases/latest");
     if(await Task.WhenAny(job,Task.Delay(8000))!=job){wc.CancelAsync();throw new TimeoutException("GitHub не ответил за 8 секунд");}
     var tag=(string)Data.Read<Dictionary<string,object>>(await job)["tag_name"];

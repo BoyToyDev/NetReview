@@ -90,12 +90,13 @@ public partial class App {
   try{if(!keep)r.Analysis=null;store.Save(r);}finally{r.Analysis=review;}
  }
  void TrackReview(MonitorItem t,Result r,Options o,bool live,bool wasDown){
-  if(r.Analysis==null)return;
-  if(r.Analysis.Level>=2)t.Alerts++;
+
   if(live&&!wasDown&&t.Detector.Down)t.Incidents++;
   if(live&&wasDown&&!t.Detector.Down&&r.Card!=null){
    var span=r.Card.End-r.Card.Start;t.Downtime+=span;if(t.Longest<span)t.Longest=span;
   }
+  if(r.Analysis==null)return;
+  if(r.Analysis.Level>=2)t.Alerts++;
   if(o.ReviewNotify&&r.Analysis.Level>=3&&t.PreviousLevel<3)Notify(t.U.Host+" • сетевые аномалии",Review.Levels[r.Analysis.Level]);
   t.PreviousLevel=r.Analysis.Level;
   if(o.ReviewSave&&!o.Auto&&(live?!wasDown&&t.Detector.Down:!r.Ok&&r.Known)){

@@ -77,7 +77,7 @@ public partial class App {
   }).GetAwaiter().GetResult();
   var at=DateTime.UtcNow;var incident=new Incident();var settings=new Options{Fail=2,Recover=2};
   if(incident.Update(false,settings,at)!=""||incident.Update(false,settings,at.AddSeconds(30))==""||
-     incident.Update(true,settings,at.AddSeconds(60))!=""||incident.Update(true,settings,at.AddSeconds(90))!="Восстановлено через 00:01:30")throw new Exception("Notification");
+     incident.Update(true,settings,at.AddSeconds(60))!=""||incident.Update(true,settings,at.AddSeconds(90))!="Восстановлено через 00:01:00")throw new Exception("Notification");
   var path=Data.Full("outages-test.db");
   using(var db=new Store(path)){
    var card=new IncidentCard{Key="test",Site="example.org",Start=at,Latest=at.AddSeconds(30)};
