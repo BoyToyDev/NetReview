@@ -49,7 +49,7 @@ public partial class App {
  Get<ComboBox>("Select").Visibility=targets.Count>0?Visibility.Visible:Visibility.Collapsed;
  Get<ComboBox>("RouteSelect").Visibility=targets.Count>0||routeOnly?Visibility.Visible:Visibility.Collapsed;
  Get<TextBlock>("RouteLabel").Visibility=Get<ComboBox>("RouteSelect").Visibility;
- foreach(var k in new[]{"Run","StartLive","RouteOnce","RouteRun","ToolDns","ToolPing","ToolTls","ToolHttp","ToolNet","ToolPort","ToolFamilies"})Get<Button>(k).IsEnabled=!active;
+ foreach(var k in new[]{"Run","StartLive","RouteOnce","RouteRun","ToolDns","ToolPing","ToolTls","ToolHttp","ToolNet","ToolSlow","ToolPort","ToolFamilies"})Get<Button>(k).IsEnabled=!active;
  Get<Button>("SelectReview").IsEnabled=targets.Count>1;
  foreach(var key in new[]{"QuickReview","FullReview","ViewWire"})Get<Button>(key).IsEnabled=!active;
  Get<Button>("Stop").IsEnabled=active;Get<Button>("Pause").IsEnabled=live||routeOnly;
@@ -76,11 +76,11 @@ public partial class App {
  async void StartRoute(bool continuous){
  if(stop!=null||other!=null)return;
  try{
- var uri=OneTarget();var o=Read();o.Trace=!continuous;var engine=new Route();engine.Changed=line=>UI(()=>Point(uri.Host,"MTR",line));ShowPath(engine);
+ var uri=OneTarget();var o=Read();o.Trace=!continuous;bool unlimited=continuous&&On("Endless");var engine=new Route();engine.Changed=line=>UI(()=>Point(uri.Host,"MTR",line));ShowPath(engine);
  routeOnly=true;other=new CancellationTokenSource();var ct=other.Token;
  var select=Get<ComboBox>("RouteSelect");select.ItemsSource=new[]{uri.Host};select.SelectedIndex=0;
- Busy();Box("Mtr").Text="Определяю маршрут…";Label("Status",continuous?"MTR • до отмены":"Tracert • один проход");
- try{await Task.Run(()=>engine.Run(uri,o,continuous,s=>UI(()=>{if(!ct.IsCancellationRequested&&routeOnly){RefreshLog(Box("Mtr"),s);ShowPath(engine);if(!routePaused)Label("Status",uri.Host+"   •   "+engine.Rounds+" циклов");}}),ct,()=>routePaused||muting));if(!ct.IsCancellationRequested){RefreshLog(Box("Mtr"),engine.Body);ShowPath(engine);}}
+ Busy();Box("Mtr").Text="Определяю маршрут…";Label("Status",unlimited?"MTR • до отмены":continuous?"MTR • проходов "+o.Rounds:"Tracert • один проход");
+ try{await Task.Run(()=>engine.Run(uri,o,unlimited,s=>UI(()=>{if(!ct.IsCancellationRequested&&routeOnly){RefreshLog(Box("Mtr"),s);ShowPath(engine);if(!routePaused)Label("Status",uri.Host+"   •   проход "+engine.Rounds+(unlimited?"":" из "+(continuous?o.Rounds:1)));}}),ct,()=>routePaused||muting));if(!ct.IsCancellationRequested){RefreshLog(Box("Mtr"),engine.Body);ShowPath(engine);}}
  catch(OperationCanceledException){}
  finally{FinishOther(ct.IsCancellationRequested?"Маршрут остановлен":"Маршрут построен");select.IsEnabled=false;select.Visibility=Visibility.Visible;Get<TextBlock>("RouteLabel").Visibility=Visibility.Visible;}
  }catch(Exception ex){Error(ex);}
@@ -97,7 +97,7 @@ public partial class App {
  other=new CancellationTokenSource();var ct=other.Token;Busy();Label("Status","Запущена проверка • "+u.Host);
  try{
  log.Text=u.Host+"   •   "+DateTime.Now.ToString("HH:mm:ss")+"\r\n";
- if(key=="Families"){RefreshLog(log,log.Text+await Task.Run(()=>Families(u,o.Timeout,ct)));}else if(key=="Dns"){RefreshLog(log,log.Text+"Системный запрос…\r\n");RefreshLog(log,log.Text+await Task.Run(()=>DnsDetails.Read(u.DnsSafeHost,true,o.Timeout,ct),ct));RefreshLog(log,log.Text+"\r\nПроверка выполнена.");}else if(key=="Port"){
+ if(key=="Slow"){await Slow20(u,o,ct,log);}else if(key=="Families"){RefreshLog(log,log.Text+await Task.Run(()=>Families(u,o.Timeout,ct)));}else if(key=="Dns"){RefreshLog(log,log.Text+"Системный запрос…\r\n");RefreshLog(log,log.Text+await Task.Run(()=>DnsDetails.Read(u.DnsSafeHost,true,o.Timeout,ct),ct));RefreshLog(log,log.Text+"\r\nПроверка выполнена.");}else if(key=="Port"){
  var sw=Stopwatch.StartNew();RefreshLog(log,log.Text+"TCP   "+u.Host+":"+port+"   подключение…\r\n");
  using(var socket=new TcpClient()){
  var connect=socket.ConnectAsync(u.DnsSafeHost,port);if(await Task.WhenAny(connect,Task.Delay(o.Timeout,ct))!=connect){ct.ThrowIfCancellationRequested();throw new TimeoutException("Ответ не получен за "+o.Timeout+" мс. Причина неизвестна.");}await connect;

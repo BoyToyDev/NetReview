@@ -11,7 +11,7 @@ public partial class App
         path.Reset("192.0.2.80",3);
         for(int n=0;n<94;n++){
             for(int i=0;i<3;i++)path.Rows[i].Add(i==0?"192.0.2.1":i==1?(n<55?"192.0.2.4":"192.0.2.5"):(n==37||n==38?null:"192.0.2.80"),2+7*i+Math.Abs(5*Math.Sin(n*.22))+(i==2&&n>30&&n<43?36:0));
-            path.SaveRound(3);
+            path.SaveRound(3,DateTime.Now.AddSeconds(n-94));
         }
         Box("Mtr").Text="Пример   •   94 цикла\r\n №  Узел                                Нет     Отв./все     Мин     Ср   Макс   Посл.\r\n"+String.Join("\r\n",path.Rows.Select((v,i)=>" "+(i+1)+"  "+v));
         ShowPath(path);snapshot("route-demo");ShowPath(null);Box("Mtr").Clear();

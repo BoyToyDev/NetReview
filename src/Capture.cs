@@ -29,7 +29,7 @@ public partial class App {
  adapters=nets;cb.ItemsSource=nets.Select(n=>n.Name+"  ·  "+String.Join(", ",n.GetIPProperties().UnicastAddresses.Where(x=>x.Address.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork).Select(x=>x.Address.ToString()))).ToList();cb.SelectedIndex=nets.FindIndex(n=>n.GetIPProperties().GatewayAddresses.Count>0);
  Get<Button>("Record").IsEnabled=File.Exists(Dumpcap);Get<Button>("EndCapture").IsEnabled=false;
  Click("DirectTls",DirectTls);Click("OpenWire",WireOpen);Click("Record",StartCapture);Click("EndCapture",EndCapture);
- var engine=Get<ComboBox>("Engine");engine.SelectionChanged+=(s,e)=>Backend();engine.SelectedIndex=File.Exists(Dumpcap)?0:1;Backend();
+ var engine=Get<ComboBox>("Engine");engine.SelectionChanged+=(s,e)=>Backend();engine.SelectedIndex=File.Exists(Dumpcap)&&Has(@"Npcap\wpcap.dll")=="обнаружен"?0:1;Backend();
  }
  void EndCapture(){manualEnd=true;if(windowsStop!=null)windowsStop.Set();try{if(recorder!=null&&!recorder.HasExited)recorder.Kill();}catch(InvalidOperationException){}}
  async void StartCapture(){

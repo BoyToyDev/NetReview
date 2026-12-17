@@ -64,6 +64,7 @@ public partial class App {
   group("АНАЛИТИКА");
   add(4,"Дампы","M2,4 L9,1 16,4 9,7 Z M2,8 L9,11 16,8 M2,12 L9,15 16,12");
   add(5,"История","M2,8 A7,7 0 1 1 3,13 M1,4 L2,9 6,7 M9,4 V9 L12,11");
+  add(11,"Сравнение сетей","M1,15 H17 M3,13 V9 H5 V13 M8,13 V6 H10 V13 M13,13 V2 H15 V13");
   add(9,"Состояние сети","M6,1 H12 V6 H6 Z M9,6 V9 M4,12 V9 H14 V12 M1,12 H7 V17 H1 Z M11,12 H17 V17 H11 Z");
   group("ПРОГРАММА");
   add(6,"Компоненты","M2,2 H7 V7 H2 Z M11,2 H16 V7 H11 Z M2,11 H7 V16 H2 Z M11,11 H16 V16 H11 Z");
@@ -116,11 +117,12 @@ public partial class App {
  void PaintReviewGraph(){
   var c=Get<Canvas>("ReviewGraph");c.Children.Clear();if(graphTarget==null)return;
   var bins=graphTarget.Series.Bins;
-  double width=c.ActualWidth/Math.Max(20,bins.Count);int i=0;
+  double width=c.ActualWidth/Math.Max(1,bins.Count);int i=0;
+  DateTimeOffset a,b;if(bins.Count>0&&DateTimeOffset.TryParse(bins.First().First,out a)&&DateTimeOffset.TryParse(bins.Last().Last,out b))Axis20(c,a.UtcDateTime,b.UtcDateTime);
   foreach(var bin in bins){
    var mark=new System.Windows.Shapes.Rectangle{Height=8+6*Math.Max(0,bin.Highest),Width=Math.Max(1,width-1),Fill=Grade(bin.Highest),
     ToolTip=bin.First+" — "+bin.Last+"\nАномалий "+bin.Anomalies+" из "+bin.Count};
-   Canvas.SetLeft(mark,width*i++);Canvas.SetBottom(mark,0);c.Children.Add(mark);
+   Canvas.SetLeft(mark,width*i++);Canvas.SetBottom(mark,18);c.Children.Add(mark);
   }
  }
  void ShowReview(Result r,MonitorItem t){

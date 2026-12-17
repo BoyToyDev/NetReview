@@ -42,14 +42,18 @@ public partial class App {
   var ids=new HashSet<long>(rows.SelectMany(x=>x.Rows).Select(x=>x.Id));
   if(ids.Count==0)throw new Exception("Нет записей. Включите запись в историю или измените поиск.");
   string text=HistoryStats(saved.Where(x=>ids.Contains(x.Id)));
-  var d=new Window{Owner=w,Title="NetReview  •  Сводка по сайтам и сетям",Width=Math.Min(w.ActualWidth,920),Height=Math.Min(w.ActualHeight,640),MinWidth=540,MinHeight=340,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=(Brush)w.FindResource("Panel"),Foreground=(Brush)w.FindResource("Ink")};
+  Report20("Сводка по сайтам и сетям",text);
+ }
+ void Report20(string heading,string text){
+  var d=new Window{Owner=w,Title="NetReview  •  "+heading,Width=Math.Min(w.ActualWidth,920),Height=Math.Min(w.ActualHeight,640),MinWidth=540,MinHeight=340,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=(Brush)w.FindResource("Panel"),Foreground=(Brush)w.FindResource("Ink")};
   var panel=new DockPanel{Margin=new Thickness(16)};
-  var header=new TextBlock{Text=(Grid.SelectedItems.Count>0?"Выделенные измерения":"Результаты поиска")+"   •   "+ids.Count,FontSize=18,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,10)};
+  var header=new TextBlock{Text=heading,FontSize=18,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,10)};
   DockPanel.SetDock(header,Dock.Top);panel.Children.Add(header);
   var actions=new WrapPanel{Margin=new Thickness(0,10,0,0)};DockPanel.SetDock(actions,Dock.Bottom);panel.Children.Add(actions);
   Action<string,Action> add=(title,act)=>{var button=new Button{Content=title,Padding=new Thickness(14,6,14,6),Margin=new Thickness(0,0,8,0)};button.Click+=(s,e)=>Safe(act);actions.Children.Add(button);};
   add("Копировать",()=>Clipboard.SetText(text));
   add("Сохранить TXT…",()=>{var save=new SaveFileDialog{FileName="NetReview-summary.txt",Filter="Текст|*.txt"};if(save.ShowDialog(d)==true)Data.Write(save.FileName,text);});
+  add("Сохранить HTML…",()=>{var save=new SaveFileDialog{FileName="NetReview-summary.html",Filter="HTML|*.html"};if(save.ShowDialog(d)==true)Data.Write(save.FileName,Html20(heading,text,null));});
   add("Закрыть",()=>d.Close());
   panel.Children.Add(new TextBox{IsReadOnly=true,Text=text,FontFamily=new FontFamily("Consolas"),FontSize=14,TextWrapping=TextWrapping.Wrap,Padding=new Thickness(12),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Background=(Brush)w.FindResource("Canvas"),Foreground=d.Foreground});
   d.Content=panel;d.ShowDialog();

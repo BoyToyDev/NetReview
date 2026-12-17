@@ -108,7 +108,7 @@ public partial class App {
   foreach(var k in new[]{"CaseSession","CasePeriod"})Get<ComboBox>(k).SelectionChanged+=(s,e)=>Safe(ShowCases19);
   Box("EventFilter").TextChanged+=(s,e)=>Safe(ShowCases19);Get<ComboBox>("CaseMode").SelectionChanged+=(s,e)=>Safe(Display19);
   Click("ReloadCases",()=>Reload(true));Click("CopyCard",()=>Clipboard.SetText(Box("Card").Text));
-  Click("Support",()=>{var c=Chosen;if(c!=null){Clipboard.SetText(c.Support19(c.Mtr19(false)));Label("Status","Обращение скопировано в буфер обмена");}});
+  Click("Support",Support20);
   Click("CaseExport",ExportCase);
   Click("ToSession",()=>{var c=Chosen;if(c!=null){if(!sessions.Any(x=>x.Key==c.Session)){Label("Status","Обновите список после сохранения замера.");Reload(false);return;}Tab(5);Enter19(c.Session);}});
   Click("ToCases",()=>GoCase(SelectedRows()[0].Key));

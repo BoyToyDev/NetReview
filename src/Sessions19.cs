@@ -29,7 +29,7 @@ public partial class App {
  }
  static List<IncidentCard> Cases19(IEnumerable<Result> rs){return rs.Where(x=>x.Card!=null).GroupBy(x=>x.Card.Key).Select(g=>g.OrderByDescending(x=>x.Card.Latest).First().Card).ToList();}
  static Result Light(Result r){
-  return new Result{Id=r.Id,Date=r.Date,Target=r.Target,State=r.State,Stage=r.Stage,External=r.External,Ip=r.Ip,Session=r.Session,Comment=r.Comment,Event=r.Event,Code=r.Code,Ms=r.Ms,Ok=r.Ok,Known=r.Known,WebRequested=r.WebRequested,Monitoring=r.Monitoring,RunMode=r.RunMode,TcpMs=r.TcpMs,TlsMs=r.TlsMs,Avg=r.Avg,Card=r.Card};
+  return new Result{Id=r.Id,Date=r.Date,Target=r.Target,State=r.State,Stage=r.Stage,External=r.External,Ip=r.Ip,Session=r.Session,Comment=r.Comment,Event=r.Event,Code=r.Code,Ms=r.Ms,Ok=r.Ok,Known=r.Known,WebRequested=r.WebRequested,Monitoring=r.Monitoring,RunMode=r.RunMode,TcpMs=r.TcpMs,TlsMs=r.TlsMs,Avg=r.Avg,PingSent=r.PingSent,PingReceived=r.PingReceived,Card=r.Card};
  }
  static List<Result> Load19(string file,long after=0){
   var list=new List<Result>();if(!File.Exists(file))return list;
@@ -66,7 +66,9 @@ public partial class App {
    long after=all||!File.Exists(file)||opened!=file||saved.Count==0?0:saved[0].Id;
    var rows=await Task.Run(()=>Load19(file,after));
    if(exit||generation!=id||file!=dbpath)return;
-   if(after!=0){if(rows.Count==0){if(Page==8)PopulateCases();Label("Size",(inside==""?"Сеансов ":"Замеров сеанса ")+Grid.Items.Count+"    •    всего замеров в базе "+saved.Count);return;}rows.AddRange(saved);}else if(file!=opened)inside="";
+   if(after!=0){if(rows.Count==0){if(Page==8)PopulateCases();Label("Size",(inside==""?"Сеансов ":"Замеров сеанса ")+Grid.Items.Count+"    •    всего замеров в базе "+saved.Count);return;}var updated=new HashSet<string>(rows.Where(r=>r.Card!=null).Select(r=>r.Card.Key));
+    if(updated.Count!=0)foreach(var old in saved)if(old.Card!=null&&updated.Contains(old.Card.Key))old.Card=null;
+    rows.AddRange(saved);}else if(file!=opened)inside="";
    opened=file;saved=rows;Bind19();
   }catch(Exception ex){if(id==generation&&!exit)Error(ex);}
  }
@@ -112,9 +114,13 @@ public partial class App {
  static string Line19(Result r){return r.Date+"  "+r.Target+"  "+r.Stage+"  "+r.State+" "+r.Code+"  "+r.Ms+" мс  "+r.Event;}
  void Preview19(){
   if(rebuilding)return;var row=Grid.SelectedItem as SessionRow;int mode=Choice("PreviewMode");var c=Get<Canvas>("ArchiveChart");
-  c.Visibility=mode==2?Visibility.Visible:Visibility.Collapsed;Box("Preview").Visibility=mode==2?Visibility.Collapsed:Visibility.Visible;
+  var heat=Get<ScrollViewer>("HeatScroll");heat.Visibility=mode==5?Visibility.Visible:Visibility.Collapsed;
+  var area=Get<StackPanel>("HeatRows");area.Children.Clear();
+  if(mode==5&&row!=null)Heat20(area,row.Rows);
+  c.Visibility=mode==2?Visibility.Visible:Visibility.Collapsed;Box("Preview").Visibility=(mode==2||mode==5)?Visibility.Collapsed:Visibility.Visible;
   Get<Button>("ToCases").IsEnabled=row!=null&&sessions.Any(x=>x.Key==row.Key&&x.Сбоев>0);Label("PreviewTitle",row==null?"":row.Ресурс);if(row==null){c.Children.Clear();Box("Preview").Clear();return;}
   var rs=row.Rows;var r=rs[0];var cases=Cases19(rs);
+  if(mode==5)return;
   if(mode==2){Draw19(c,rs.AsEnumerable().Reverse().ToList(),0);return;}
   if(mode==4&&inside==""){Enter19(row.Key);return;}
   Box("Preview").Text=mode==1?(cases.Count==0?"Сбоев не зарегистрировано.":String.Join("\r\n",cases.Select(x=>x.ToString()+"   "+x.Length19()))):

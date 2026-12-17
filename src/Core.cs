@@ -18,13 +18,13 @@ public partial class Options {
  public bool Updates=false,RememberSites=false,CheckLan=true; public bool UseControls=false, RichDns=false; public string GroupName="Контроль", ControlUrls="";
  public string Target="", Folder="reports", Database="NetReview.db", Extra="", Expected="";
  public bool Dns=true, Echo=true, Web=true, Route=true, Db=false, Auto=false, Notify=true, Sound=false, Min=true, Close=true, Ip=false, Trace=false, Tcp=true, Tls=true;
- public int Theme=0;public int Period=30, Count=20, Timeout=3500, Fail=2, Recover=2, Hops=30, Speed=1, Loss=10, Delay=250, Repeat=15, Duration=0, Mode=1;
+ public int Theme=0;public int Period=30, Count=10, Rounds=30, Timeout=3500, Fail=2, Recover=2, Hops=30, Speed=1, Loss=10, Delay=250, Repeat=15, Duration=0, Mode=1;
  public string Format="HTML";
 }
 public partial class Result {
  public double[] RouteTotals; public bool Monitoring; public int RunMode; public string ControlSummary="",RouteEvents="",DnsSummary="";public IncidentCard Card;
  public string Date="",Target="",State="",Stage="",Ip="",Network="",External="",Details="",Route="",Profile="",Session="",Event="",Comment="",Code="";
- public int DnsMs=-1,TcpMs=-1,TlsMs=-1; public string Gateway="",TlsEvents="";
+ public int DnsMs=-1,TcpMs=-1,TlsMs=-1; public string Redirects="";public int FirstBodyMs=-1; public string Gateway="",TlsEvents="";
  public int Ms,Loss=-1,Avg=-1;
  public long Id;
  public bool Ok,Known;
@@ -80,7 +80,7 @@ public class Incident {
  return "";
  }
 }
-public static class Probe { static Probe(){ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;}
+public static class Probe { static Probe(){ServicePointManager.SecurityProtocol=SecurityProtocolType.SystemDefault;}
  public static Uri Parse(string text){
  text=text.Trim();IPAddress addr;if(IPAddress.TryParse(text,out addr)&&addr.AddressFamily==AddressFamily.InterNetworkV6)text="["+addr+"]";
  Uri u;if(!Uri.TryCreate(text.Contains("://")?text:"https://"+text,UriKind.Absolute,out u)||!(u.Scheme=="http"||u.Scheme=="https")||u.UserInfo!=""||!u.IsDefaultPort||u.Host=="")throw new Exception("Введите адрес HTTP или HTTPS без логина, с обычным портом сайта.");
@@ -105,7 +105,7 @@ public static class Probe { static Probe(){ServicePointManager.SecurityProtocol=
  public static async Task<T> Limit<T>(Task<T> t,int ms,CancellationToken ct){
  if(await Task.WhenAny(t,Task.Delay(ms,ct))!=t){ct.ThrowIfCancellationRequested();throw new TimeoutException("Нет ответа за "+ms+" мс");}return await t;}
  public static async Task<Result> Test(Uri u,Options o,int count,CancellationToken ct,Action<string> progress=null,IPAddress fixedIp=null){
- var r=new Result{Date=DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz"),Target=u.GetLeftPart(UriPartial.Path),HasQuery=u.Query!="",Stage="DNS",Known=true};
+ var r=new Result{Date=DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz",System.Globalization.CultureInfo.InvariantCulture),Target=u.GetLeftPart(UriPartial.Path),HasQuery=u.Query!="",Stage="DNS",Known=true};
  IPAddress literal;r.LiteralIp=IPAddress.TryParse(u.DnsSafeHost,out literal);r.WebRequested=o.Web;r.TlsRequested=o.Tls&&u.Scheme=="https";if(progress==null)progress=x=>{};var b=new StringBuilder();var clock=Stopwatch.StartNew();
  try{
  progress("DNS   разрешение имени…");var ips=fixedIp==null?await Limit(Dns.GetHostAddressesAsync(u.DnsSafeHost),o.Timeout,ct):new[]{fixedIp};r.DnsMs=(int)clock.ElapsedMilliseconds;
@@ -161,20 +161,32 @@ public static class Probe { static Probe(){ServicePointManager.SecurityProtocol=
  }
  if(o.Web){
  progress("HTTP   ожидание ответа…");r.Stage="HTTP";clock.Restart();
- var req=(HttpWebRequest)WebRequest.Create(u);req.AllowAutoRedirect=true;req.MaximumAutomaticRedirections=5;req.KeepAlive=false;req.UserAgent="NetReview/1.0";req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
+ var next=u;var visited=new HashSet<Uri>();b.AppendLine("HTTP   отдельный запрос через сетевой стек Windows. Его адрес и маршрут могут отличаться от отдельной пробы TCP/TLS.");
+ while(true){
+ if(!visited.Add(next))throw new Exception("Цикл перенаправлений HTTP.");
+ var req=(HttpWebRequest)WebRequest.Create(next);req.AllowAutoRedirect=false;req.KeepAlive=false;req.UserAgent="NetReview/2.0";req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
  using(ct.Register(req.Abort)){
  HttpWebResponse response;
- try{response=await Limit(Response(req),o.Timeout,ct);}catch(WebException we){response=we.Response as HttpWebResponse;if(response==null)throw;}catch{req.Abort();throw;}
+ try{response=await Limit(Response(req),Math.Max(1,o.Timeout-(int)clock.ElapsedMilliseconds),ct);}catch(WebException we){response=we.Response as HttpWebResponse;if(response==null)throw;}catch{req.Abort();throw;}
  using(var res=response){
  progress("HTTP   "+(int)res.StatusCode+"   "+clock.ElapsedMilliseconds+" мс");r.Code=((int)res.StatusCode).ToString();r.Ms=(int)clock.ElapsedMilliseconds;
  b.AppendLine("HTTP/"+res.ProtocolVersion+"   "+r.Code+"   заголовки за "+r.Ms+" мс   "+res.ResponseUri.GetLeftPart(UriPartial.Path));
  if(!String.Equals(res.ResponseUri.DnsSafeHost,u.DnsSafeHost,StringComparison.OrdinalIgnoreCase))r.RedirectHost=res.ResponseUri.DnsSafeHost;
+ int status=(int)res.StatusCode;
+ if(status==301||status==302||status==303||status==307||status==308){
+  Uri target;
+  if(visited.Count>5)throw new Exception("Превышен предел в пять перенаправлений HTTP.");
+  if(String.IsNullOrWhiteSpace(res.Headers["Location"])||!Uri.TryCreate(next,res.Headers["Location"],out target)||(target.Scheme!="https"&&target.Scheme!="http")||target.UserInfo!="")throw new Exception("Некорректный адрес перенаправления HTTP.");
+  string redirect=r.Code+" → "+target.GetLeftPart(UriPartial.Path);
+  r.Redirects+=redirect+"\r\n";progress(redirect);b.AppendLine("HTTP   "+redirect);
+  next=target;r.Ms=0;r.Code="";continue;
+ }
  if((int)res.StatusCode>=400)throw new Exception("Сервер ответил HTTP "+r.Code);
  var buf=new byte[65536];int read=0;
  r.BodyStarted=true;r.BodyLength=res.ContentLength;
  var bodyClock=Stopwatch.StartNew();
  try{using(var input=res.GetResponseStream()){
- while(read<buf.Length){var n=await Limit(input.ReadAsync(buf,read,buf.Length-read,ct),Math.Max(1,o.Timeout-(int)clock.ElapsedMilliseconds),ct);if(n==0)break;read+=n;}
+ while(read<buf.Length){var n=await Limit(input.ReadAsync(buf,read,buf.Length-read,ct),Math.Max(1,o.Timeout-(int)clock.ElapsedMilliseconds),ct);if(n==0)break;if(read==0){r.FirstBodyMs=(int)clock.ElapsedMilliseconds;b.AppendLine("Первая порция тела HTTP получена за "+r.FirstBodyMs+" мс от начала запроса.");}read+=n;}
  }
  if(r.BodyLength>read&&read<buf.Length)throw new EndOfStreamException("Ответ короче Content-Length");
  r.BodyComplete=true;
@@ -184,7 +196,8 @@ public static class Probe { static Probe(){ServicePointManager.SecurityProtocol=
  }
  b.AppendLine("Прочитано "+read+" байт (лимит 64 КиБ) за "+clock.ElapsedMilliseconds+" мс");
  if(!String.IsNullOrWhiteSpace(o.Expected)&&Encoding.UTF8.GetString(buf,0,read).IndexOf(o.Expected,StringComparison.OrdinalIgnoreCase)<0){r.Stage="Содержимое";throw new Exception("В начале страницы не найден ожидаемый текст UTF-8.");}
- }}
+ break;
+ }}}
  }else {r.Ms=(int)clock.ElapsedMilliseconds;if(!o.Tcp&&!(o.Tls&&u.Scheme=="https")&&o.Echo){r.Stage="ICMP";if(r.Loss==100){r.Known=false;throw new Exception("Ответов нет, доступность сайта неизвестна");}}}
  r.State="Успешно";r.Ok=true;
  if(o.Web)r.Conclusion="Получен HTTP "+r.Code+". "+(String.IsNullOrWhiteSpace(o.Expected)?"Сервер прислал ответ. Содержимое страницы, вход и работа скриптов не проверялись.":"Ожидаемый текст найден.");
@@ -193,7 +206,7 @@ public static class Probe { static Probe(){ServicePointManager.SecurityProtocol=
  }catch(Exception ex){ct.ThrowIfCancellationRequested();var err=ex.GetBaseException();r.State=r.Known?"Ошибка":"Нет данных";b.AppendLine(r.Stage+"   "+err.Message);if(err is SocketException)b.AppendLine("Windows   "+((SocketException)err).SocketErrorCode);r.ErrorKind=err is SocketException?((SocketException)err).SocketErrorCode.ToString():err is TimeoutException?"TimedOut":err.GetType().Name;r.Conclusion=Explain.Why(r,err,o,u);}
  if(r.Ms==0)r.Ms=(int)clock.ElapsedMilliseconds;r.Details=b.ToString();r.Findings=Assessment.Evaluate(r);return r;}
  static async Task<bool> Connect(TcpClient c,IPAddress ip,int port){await c.ConnectAsync(ip,port);return true;}
- static async Task<bool> Auth(SslStream s,string h){await s.AuthenticateAsClientAsync(h,null,System.Security.Authentication.SslProtocols.Tls12,false);return true;}
+ static async Task<bool> Auth(SslStream s,string h){await s.AuthenticateAsClientAsync(h,null,System.Security.Authentication.SslProtocols.None,false);return true;}
  static async Task<HttpWebResponse> Response(HttpWebRequest req){return (HttpWebResponse)await req.GetResponseAsync();}
 }
 

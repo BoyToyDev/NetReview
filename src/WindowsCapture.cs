@@ -85,6 +85,10 @@ public partial class App
     bool WindowsMode {get{return Get<ComboBox>("Engine").SelectedIndex==1;}}
     void Backend(){
         Get<ComboBox>("Adapter").IsEnabled=!WindowsMode;
+        string missing=WindowsMode?(File.Exists(WindowsCapture.Program)?"":"В Windows нет PktMon. Выберите Wireshark с dumpcap и Npcap.") :
+          !File.Exists(Dumpcap)?"Нет dumpcap. Выберите Windows PktMon или установите Wireshark (раздел «Компоненты»).":
+          Has(@"Npcap\wpcap.dll")=="не найден"?"Не найден Npcap. Можно использовать PktMon. Ссылка на Npcap есть в разделе «Компоненты».":"";
+        if(missing!=""){Label("CaptureNote",missing);Get<Button>("Record").IsEnabled=false;return;}
         Get<Button>("Record").IsEnabled=!standalone&&!reading&&!recording&&File.Exists(WindowsMode?WindowsCapture.Program:Dumpcap);
         Label("CaptureNote",WindowsMode?
             "Windows • все сетевые карты, первые 128 байт кадра, TCP/443 одного адреса. Нужны права администратора. Фильтруйте результат по IP.":

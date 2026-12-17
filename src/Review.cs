@@ -40,12 +40,12 @@ public sealed class Review {
     line("Смена IP",first.Ip+" → "+r.Ip+". Возможна балансировка или смена CDN.");
   }
   if(o.ReviewTcp){
-   line("TCP",r.TcpConnected?"Подключение установлено":r.Stage=="TCP"?"Не удалось подключиться • "+r.ErrorKind:"Нет отдельного измерения");
+   line("TCP",r.TcpConnected?"Подключение установлено":r.Stage=="TCP"?"Не удалось подключиться • "+(r.ErrorKind=="TimedOut"?"тайм-аут":r.ErrorKind):"Нет отдельного измерения");
    checkedAny|=r.TcpConnected;
   }
   bool tlsFail=r.TlsRequested&&!r.Ok&&r.Stage=="TLS"&&r.TcpConnected;
   if(o.ReviewTls){
-   string stage=r.TlsConnected?"Согласование завершено":tlsFail?"Согласование прервано • "+r.ErrorKind:"Нет данных";
+   string stage=r.TlsConnected?"Согласование завершено":tlsFail?"Согласование прервано • "+(r.ErrorKind=="TimedOut"?"тайм-аут":r.ErrorKind):"Нет данных";
    if(tlsFail&&(r.TlsEvents??"").Contains("→ ClientHello")&&!(r.TlsEvents??"").Contains("← ServerHello"))stage+=". После ClientHello не зарегистрирован ServerHello.";
    if((r.TlsEvents??"").Contains("← TLS Alert"))stage+=" Получен TLS Alert.";
    line("TLS",stage);alarm|=tlsFail;checkedAny|=r.TlsConnected;

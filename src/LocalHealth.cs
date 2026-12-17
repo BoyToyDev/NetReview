@@ -12,7 +12,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Controls;
 using System.Windows.Threading;
 
-static class LocalHealth {
+static partial class LocalHealth {
  [DllImport("wlanapi.dll")] static extern int WlanOpenHandle(int version,IntPtr reserved,out int negotiated,out IntPtr h);
  [DllImport("wlanapi.dll")] static extern int WlanQueryInterface(IntPtr h,ref Guid id,int op,IntPtr reserved,out int size,out IntPtr value,IntPtr type);
  [DllImport("wlanapi.dll")] static extern int WlanCloseHandle(IntPtr h,IntPtr reserved);

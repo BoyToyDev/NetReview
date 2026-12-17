@@ -41,7 +41,7 @@ public partial class Route {
  }
  SaveRound(found>0?found:end);if(found>0)end=found;else if(total%5==4)end=o.Hops;
  total++;Rounds++;Body=Render(end);changed(Body);
- if(!live && total>=(o.Trace?1:o.Count))return;
+ if(!live && total>=(o.Trace?1:o.Rounds))return;
  }catch(OperationCanceledException){return;}catch(Exception ex){Body="MTR   "+ex.GetBaseException().Message;changed(Body);if(!live)return;}
  await Task.Delay(o.Speed*1000,token);
  }}

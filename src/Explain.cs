@@ -36,9 +36,9 @@ public static class Explain {
  break;
  case "TLS":
  reason="TCP-соединение с "+r.Ip+":"+u.Port+" установлено. ";
- if(timeout)reason+="За "+o.Timeout+" мс не завершилось согласование TLS 1.2. Возможны задержка сервера, потеря пакетов или вмешательство сетевого оборудования.";
+ if(timeout)reason+="За "+o.Timeout+" мс не завершилось согласование TLS. Возможны задержка сервера, потеря пакетов или вмешательство сетевого оборудования.";
  else if(err is AuthenticationException)reason+="Не удалось подтвердить защищённое соединение. Проверьте системное время, имя сайта и доверие к цепочке сертификатов.";
- else reason+="Обмен TLS 1.2 прервался. Причину уточните по сообщению Windows и журналу TLS на сервере.";
+ else reason+="Обмен TLS прервался. Причину уточните по сообщению Windows и журналу TLS на сервере.";
  if(!String.IsNullOrEmpty(r.TlsEvents)){
   if(r.TlsEvents.Contains("← ServerHello"))reason+=" Получен ServerHello. Сбой произошёл позднее.";
   else if(r.TlsEvents.Contains("→ ClientHello"))reason+=" Приложение отправило ClientHello. До завершения проверки ServerHello не зарегистрирован.";

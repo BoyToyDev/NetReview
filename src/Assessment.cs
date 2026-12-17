@@ -58,10 +58,10 @@ public static class Assessment
 
         if (tlsError)
             rows.Add(new Finding("Согласование TLS", Failed, r.ErrorKind == "TimedOut" ?
-                "Время ожидания TLS 1.2 истекло после подключения TCP." :
+                "Время ожидания TLS истекло после подключения TCP." :
                 "После подключения TCP защищённый сеанс установить не удалось."));
         else if (r.TlsConnected)
-            rows.Add(new Finding("Согласование TLS", "Успешно", "Завершено согласование TLS 1.2 с проверкой сертификата."));
+            rows.Add(new Finding("Согласование TLS", "Успешно", "Завершено согласование TLS с проверкой сертификата."));
         else if (r.TlsRequested)
             rows.Add(new Finding("Согласование TLS", "Пропущено", "Предыдущий этап не завершился."));
 
