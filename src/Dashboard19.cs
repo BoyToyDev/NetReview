@@ -10,30 +10,6 @@ using Pane=System.Windows.Controls.Grid;
 
 public partial class App {
  CancellationTokenSource side;
- async void ParallelCheck(){
-  if(side!=null)return;
-  try{
-   var o=Read();var uri=OneTarget();var prior=ReadPrior(o,uri.GetLeftPart(UriPartial.Path));
-   side=new CancellationTokenSource();var ct=side.Token;Busy();last=null;CheckBegin20();Box("Details").Clear();Label("Summary","Разовая проверка   •   "+uri.Host);
-   using(var child=CancellationTokenSource.CreateLinkedTokenSource(ct)){
-    var path=new Route();var task=o.Route?Task.Run(()=>path.Run(uri,o,false,s=>{},child.Token,()=>false),child.Token):Task.FromResult(0);
-    try{
-     var refs=o.UseControls?ParseGroup(o,new List<Uri>{uri}):new List<Uri>();
-     var controls=Task.WhenAll(refs.Select(x=>Control(x,o.Timeout,ct)));
-     var r=await Task.Run(()=>Probe.Test(uri,o,o.Count,ct,line=>UI(()=>{if(side!=null&&!ct.IsCancellationRequested)Box("Details").AppendText(line+"\r\n");})),ct);
-     if(o.Ip)r.External=await Probe.External(ct);
-     if(o.RichDns&&o.Dns)r.DnsSummary=await Task.Run(()=>DnsDetails.Read(uri.DnsSafeHost,false,o.Timeout,ct),ct);
-     if(o.UseControls){r.ControlSummary=DateTime.Now.ToString("HH:mm:ss")+"\r\n"+String.Join("\r\n",await controls);IncludeControls(r);}
-     await task;ct.ThrowIfCancellationRequested();r.Network=Probe.Network();r.Profile=Data.Json(o);r.Session=Guid.NewGuid().ToString("N");r.RunMode=o.Mode;if(o.Route)r.Route=path.Body;
-     r.Analysis=Review.Evaluate(r,o,await prior);ct.ThrowIfCancellationRequested();last=r;
-     Label("Summary",r.Target+"   •   "+r.State+"   "+r.Stage);Box("Details").Text=r.Report();ColorResult(r);CheckEnd20(r);
-     if(o.Db)using(var db=new Store(Data.Full(o.Database)))SaveMeasurement(db,r,o.ReviewKeep);
-     if(o.Auto)WriteReport(r,o);
-    }finally{child.Cancel();}
-   }
-  }catch(OperationCanceledException){Label("Summary","Разовая проверка отменена");}catch(Exception ex){if(!exit)Error(ex);}
-  finally{if(side!=null){side.Dispose();side=null;}Busy();}
- }
  void LiveSample(MonitorItem t,Result r){
   var sample=Light(r);sample.Card=null;t.Samples.Add(sample);
   if(!String.IsNullOrEmpty(r.Event))Point(t.U.Host,r.Stage,r.Event+"   "+r.Code);

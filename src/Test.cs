@@ -24,7 +24,7 @@ public partial class App{
  Box("Details").Text=sample.Report();
  ColorResult(sample);snapshot("example");
  Tab(9);Box("Adapters").Text="Ethernet   •   1000 Мбит/с\r\nIP   192.0.2.20     Шлюз   192.0.2.1\r\n↓ 4,5 Мбит/с    ↑ 2,5 Мбит/с";snapshot("network-demo");
- Demo14(snapshot);Tests19();Tests20(snapshot);
+ Demo14(snapshot);Tests19();Tests20(snapshot);Tests21(snapshot);
  Tab(0);
  Box("Target").Clear();
  for(int i=1;i<=8;i++){Get<System.Windows.Controls.ComboBox>("Theme").SelectedIndex=i%6;Tab(i);snapshot("screen"+i);}
@@ -38,7 +38,7 @@ public partial class App{
  var route=new Route();System.Threading.Tasks.Task.Run(()=>route.Run(new Uri("https://127.0.0.1"),o,false,s=>{},CancellationToken.None,()=>false)).GetAwaiter().GetResult();
  if(route.Rounds!=2)throw new Exception(route.Body);
   string tmp=Path.Combine(Path.GetTempPath(),"NR-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(tmp);
- var set=new Options{CheckLan=false,Target="http://127.0.0.1",Database=Path.Combine(tmp,"history.db"),Folder=tmp,Db=false,Auto=true,Notify=false,Period=5,Hops=2,Timeout=500,Count=1,Rounds=1,Tls=false,Mode=2};
+ var set=new Options{CheckLan=false,LiveHops=2,LiveTimeout=500,LiveAuto=true,LiveTls=false,Target="http://127.0.0.1",Database=Path.Combine(tmp,"history.db"),Folder=tmp,Db=false,Auto=true,Notify=false,Period=5,Hops=2,Timeout=500,Count=1,Rounds=1,Tls=false,Mode=2};
  Apply(set);
  Action waitOther=()=>{var f=new System.Windows.Threading.DispatcherFrame();var tick=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(60)};var sw=System.Diagnostics.Stopwatch.StartNew();tick.Tick+=(x,y)=>{if(other==null||sw.ElapsedMilliseconds>4000){tick.Stop();f.Continue=false;}};tick.Start();System.Windows.Threading.Dispatcher.PushFrame(f);if(other!=null)throw new Exception("tool timeout");};
  Tab(2);StartRoute(false);waitOther();if(Page!=2||!Box("Mtr").Text.Contains("127.0.0.1"))throw new Exception("tracert");
@@ -66,7 +66,7 @@ public partial class App{
  Tab(1);
  var frame=new System.Windows.Threading.DispatcherFrame();var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(250)};var begin=DateTime.Now;
  timer.Tick+=(sender,args)=>{if((DateTime.Now-begin).TotalSeconds>8)Stop();if(stop==null||(DateTime.Now-begin).TotalSeconds>14){timer.Stop();frame.Continue=false;}};
- timer.Start();Launch();Pause();if(!paused)throw new Exception("pause");Pause();Tab(0);Launch();if(side==null||!monitoring)throw new Exception("Parallel start");Tab(1);System.Windows.Threading.Dispatcher.PushFrame(frame);if(side!=null||last==null||last.Monitoring)throw new Exception("Parallel result");
+ timer.Start();StartTriple21();System.Windows.Threading.Dispatcher.PushFrame(frame);FinishTriple21();
  Refresh();Tab(1);snapshot("live19");if(sessions.Count!=1||sessions[0].Замеров<2)throw new Exception("grouping");
  if(On("Db"))throw new Exception("Manual save option changed");
  if(saved.Count<2||targets.First().Path.Rounds<2||Directory.GetFiles(tmp,"*.html").Length<2)throw new Exception("monitor "+saved.Count+" "+targets.First().Path.Rounds+" "+Box("Events").Text);

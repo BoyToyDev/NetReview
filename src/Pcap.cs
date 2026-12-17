@@ -5,6 +5,7 @@ using System.Text;
 using System.Net;
 using System.Collections.Generic;
 public partial class Dump {
+ public System.Threading.CancellationToken Cancellation;
  static int U(byte[] a,int p){return a[p]*256+a[p+1];}
  static uint V(byte[] a,int p){return ((uint)U(a,p)<<16)+(uint)U(a,p+2);}
  static uint N(byte[] a,int p,bool le){return le?BitConverter.ToUInt32(a,p):V(a,p);}
@@ -62,7 +63,7 @@ public partial class Dump {
  }
  void ReadBlocks(BinaryReader br,bool live){
  var st=br.BaseStream;
- while(st.Position<st.Length){
+ while(st.Position<st.Length){Cancellation.ThrowIfCancellationRequested();
  if(live&&st.Length-st.Position<12)break;byte[] h=br.ReadBytes(12);if(h.Length<12)throw new InvalidDataException("Неполный блок");
  if(BitConverter.ToUInt32(h,0)==0x0A0D0D0A){le=h[8]==0x4d;links.Clear();res.Clear();}
  uint type=N(h,0,le);int block=(int)N(h,4,le);if(live&&block>=16&&block<=16777216&&block-12>st.Length-st.Position)break;if(block<16||block>16777216||block-12>st.Length-st.Position)throw new InvalidDataException("Некорректный размер блока PCAPNG");
@@ -85,7 +86,7 @@ public partial class Dump {
  bool le=magic==0xa1b2c3d4||magic==0xa1b23c4d;
  if(!le&&magic!=0xd4c3b2a1&&magic!=0x4d3cb2a1)throw new InvalidDataException("Ожидается PCAP или PCAPNG.");
  var h=br.ReadBytes(24);if(h.Length<24)throw new InvalidDataException("Неполный заголовок PCAP");int link=(int)N(h,20,le)&65535;
- while(st.Position<st.Length){var rec=br.ReadBytes(16);if(rec.Length<16)throw new InvalidDataException("Неполный кадр PCAP");int n=(int)N(rec,8,le);if(n<0||n>16777216||n>st.Length-st.Position)throw new InvalidDataException("Повреждён кадр");Packet(br.ReadBytes(n),0,n,link,N(rec,0,le)+N(rec,4,le)*(magic==0xa1b23c4d||magic==0x4d3cb2a1?1e-9:1e-6));}
+ while(st.Position<st.Length){Cancellation.ThrowIfCancellationRequested();var rec=br.ReadBytes(16);if(rec.Length<16)throw new InvalidDataException("Неполный кадр PCAP");int n=(int)N(rec,8,le);if(n<0||n>16777216||n>st.Length-st.Position)throw new InvalidDataException("Повреждён кадр");Packet(br.ReadBytes(n),0,n,link,N(rec,0,le)+N(rec,4,le)*(magic==0xa1b23c4d||magic==0x4d3cb2a1?1e-9:1e-6));}
  }}
  var matches=all.Where(s=>host==""||s.Host==host||s.A==host||s.B==host||(subs&&s.Host.EndsWith("."+host,StringComparison.Ordinal))).ToList();
  SelectFlows(matches);

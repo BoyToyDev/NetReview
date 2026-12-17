@@ -34,12 +34,28 @@ sealed class TlsObserver : Stream {
  protected override void Dispose(bool disposing){if(disposing)inner.Dispose();base.Dispose(disposing);}
 }
 public partial class App {
- Window wireWindow; ComboBox wireList; Canvas wireCanvas;TextBlock wireInfo,wireState,wireFacts; ScrollViewer wireScroll;
- List<WireFlow> shown=new List<WireFlow>();WireFlow ownFlow;
- bool standalone,reading,updatingWire,diagramTest;
+ bool standalone,reading;
+ Brush PaintKey(string key){return (Brush)w.FindResource(key);}
+ WireViewer captureViewer;
+ WireViewer CaptureViewer{get{return captureViewer??(captureViewer=new WireViewer(this));}}
+ Window wireWindow{get{return CaptureViewer.wireWindow;}}
+ Canvas wireCanvas{get{return CaptureViewer.wireCanvas;}}
+ List<WireFlow> shown{get{return CaptureViewer.shown;}}
+ WireFlow ownFlow{get{return CaptureViewer.ownFlow;}set{CaptureViewer.ownFlow=value;}}
+ bool diagramTest{get{return CaptureViewer.diagramTest;}set{CaptureViewer.diagramTest=value;}}
+ void WireOpen(){CaptureViewer.WireOpen();}
+ void WireDraw(){CaptureViewer.WireDraw();}
+ void WireRefresh(List<WireFlow> flows,string mode){CaptureViewer.WireRefresh(flows,mode);}
+ sealed class WireViewer {
+ readonly App app;
+ Window w{get{return app.w;}}
+ public WireViewer(App owner){app=owner;}
+ public Window wireWindow; ComboBox wireList; public Canvas wireCanvas;TextBlock wireInfo,wireState,wireFacts; ScrollViewer wireScroll;
+ public List<WireFlow> shown=new List<WireFlow>();public WireFlow ownFlow;
+ bool updatingWire;public bool diagramTest;
  string wireMode="Выберите файл и нажмите «Разобрать / сравнить» или запустите «Эфир TLS».";
  Brush PaintKey(string key){return (Brush)w.FindResource(key);}
- void WireOpen(){
+ public void WireOpen(){
   if(wireWindow!=null){wireWindow.WindowState=WindowState.Normal;wireWindow.Activate();return;}
   wireWindow=new Window{Title="NetReview   •   Хронология соединения",Width=Math.Min(990,SystemParameters.WorkArea.Width),Height=Math.Min(730,SystemParameters.WorkArea.Height),MinWidth=720,MinHeight=420,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=PaintKey("Canvas"),Foreground=PaintKey("Ink"),FontFamily=new FontFamily("Segoe UI"),FontSize=14,Icon=w.Icon};
   if(w.IsLoaded)wireWindow.Owner=w;
@@ -47,7 +63,7 @@ public partial class App {
   Action<UIElement,Dock> dock=(el,side)=>{DockPanel.SetDock(el,side);panel.Children.Add(el);};
   var head=new DockPanel{Margin=new Thickness(16,14,16,0)};dock(head,Dock.Top);
   var copy=new Button{Content="Копировать",Padding=new Thickness(14,6,14,6)};
-  copy.Click+=(s,e)=>Safe(()=>{var f=wireList.SelectedItem as WireFlow;if(f!=null)Clipboard.SetText(f.Report());});
+  copy.Click+=(s,e)=>app.Safe(()=>{var f=wireList.SelectedItem as WireFlow;if(f!=null)Clipboard.SetText(f.Report());});
   DockPanel.SetDock(copy,Dock.Right);head.Children.Add(copy);
   head.Children.Add(new TextBlock{Text="Хронология соединения",FontSize=23,FontWeight=FontWeights.SemiBold});
   wireState=new TextBlock{Foreground=PaintKey("Strong"),Margin=new Thickness(16,8,16,10),TextWrapping=TextWrapping.Wrap};dock(wireState,Dock.Top);
@@ -62,23 +78,23 @@ public partial class App {
   wireWindow.Content=panel;wireWindow.Closed+=(s,e)=>{wireWindow=null;wireCanvas=null;wireList=null;wireScroll=null;};
   if(!diagramTest)wireWindow.Show();WireRefresh(shown,wireMode);
  }
- void WireRefresh(List<WireFlow> flows,string mode){
+ public void WireRefresh(List<WireFlow> flows,string mode){
   shown=flows;wireMode=mode;if(wireWindow==null)return;
   string old=wireList.SelectedItem==null?"":wireList.SelectedItem.ToString();
   updatingWire=true;wireList.ItemsSource=flows;
   wireList.SelectedItem=flows.FirstOrDefault(x=>x.ToString()==old)??flows.FirstOrDefault();
   updatingWire=false;WireDraw();
  }
- void WireDraw(){
+ public void WireDraw(){
   if(wireWindow==null)return;
   var c=wireCanvas;c.Children.Clear();wireState.Text=wireMode;
   var f=wireList.SelectedItem as WireFlow;wireInfo.Text=f==null?"Нет событий для отображения.":f.Summary();
-  wireFacts.Text=f==null?"":f==ownFlow?"Собственное соединение приложения • видны открытые сообщения TLS. Для TTL и флагов TCP нужен захват пакетов.":
+  wireFacts.Text=f==null?"":f==ownFlow||f.Source=="Журнал TLS"?"Собственное соединение приложения • видны открытые сообщения TLS. Для TTL и флагов TCP нужен захват пакетов.":
    "Клиент   "+f.Client+"    •    Входящий TCP   "+f.Received+" Б с повторами    •    Пауза перед данными   "+f.Gap.ToString("0.000")+" с после "+f.BeforeGap+" Б.\nTTL/HL — остаточное значение в кадре. Стороны определены по началу соединения или оценены по заголовкам.";
   if(f==null){c.Height=60;return;}
   double width=c.ActualWidth;if(width<200)return;
   var ink=PaintKey("Ink");var faint=PaintKey("Muted");var blue=PaintKey("Strong");
-  bool dark=Get<ComboBox>("Theme").SelectedIndex!=0&&Get<ComboBox>("Theme").SelectedIndex!=2;
+  bool dark=app.Get<ComboBox>("Theme").SelectedIndex!=0&&app.Get<ComboBox>("Theme").SelectedIndex!=2;
   Brush teal=dark?Brushes.Turquoise:Brushes.Teal,red=dark?Brushes.LightSalmon:Brushes.Firebrick;
   Action<double,double,double,string,Brush> label=(x,y,len,text,color)=>{
    var t=new TextBlock{Width=len,Text=text,ToolTip=text,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=color,TextAlignment=TextAlignment.Center,FontSize=13};
@@ -99,6 +115,7 @@ public partial class App {
    double tip=v.Right?right:left,back=tip+(v.Right?-9:9);
    line(tip,y,back,y-5,brush);line(tip,y,back,y+5,brush);
   }
+ }
  }
  void LockWire(){
   Get<Button>("DirectTls").IsEnabled=Get<Button>("Analyze").IsEnabled=!(standalone||reading||recording);

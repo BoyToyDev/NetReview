@@ -9,7 +9,7 @@ public partial class App {
   Func<int,bool,string,Result> sample=(i,ok,net)=>new Result{
    Target="https://example.org/",Ip="192.0.2.80",Date=new DateTimeOffset(2026,12,16,11,20,0,TimeSpan.Zero).AddSeconds(i*30).ToString("yyyy-MM-dd HH:mm:ss zzz"),
    Session=net=="AS1"?"a":"b",Stage=ok?"HTTP":"TLS",Ok=ok,Known=true,TcpConnected=true,WebRequested=true,TlsRequested=true,TlsConnected=ok,
-   ControlOk=2,ControlTotal=2,ErrorKind=ok?"":"TimedOut",TlsEvents="→ ClientHello",External="192.0.2.10  ·  "+net+"  ·  Example",Code=ok?"200":""
+   ControlOk=2,ControlTotal=2,ErrorKind=ok?"":"TimedOut",TlsEvents="TLS   2 мс   → ClientHello",External="192.0.2.10  ·  "+net+"  ·  Example",Code=ok?"200":""
   };
   var r=sample(0,false,"AS1");
   Action<int> expect=n=>{r.Analysis=Review.Evaluate(r,o,prior);if(r.Analysis.Level!=n)throw new Exception("Review level "+n+" got "+r.Analysis.Level);};
@@ -28,7 +28,7 @@ public partial class App {
   Box("Target").Text="example.org";var t=new MonitorItem{FirstMeasurement=DateTime.Today,LastMeasurement=DateTime.Today.AddMinutes(3),Incidents=1,Downtime=TimeSpan.FromSeconds(90),Longest=TimeSpan.FromSeconds(90)};foreach(var v in prior.AsEnumerable().Reverse().Concat(new[]{r})){
    v.Analysis=Review.Evaluate(v,o,v==r?prior:new List<Result>());t.Series.Add(v);t.Total++;if(v.Analysis.Level>=2)t.Alerts++;
   }
-  expect(3);ShowReview(r,t);Tab(10);snapshot("review-demo");Tab(0);
+  expect(3);Tab(10);ShowInspection(Inspection.From(r,"Пример • сохранённый замер",false));snapshot("review-demo");Tab(0);
   var file=Data.Full("review-test.db");
   using(var db=new Store(file)){
    SaveMeasurement(db,r,false);SaveMeasurement(db,r,true);

@@ -33,50 +33,52 @@ public partial class App {
  }
  string AssemblyPath(){return System.Reflection.Assembly.GetExecutingAssembly().Location;}
  void Controls(){
- Click("StartLive",StartLive);Click("PauseLive",Pause);Click("CancelLive",CancelAll);
- Click("RouteOnce",()=>StartRoute(false));Click("RouteRun",()=>StartRoute(true));Click("CancelRoute",CancelAll);Click("PauseRoute",Pause);
+ Click("StartLive",StartLive);Click("PauseLive",Pause);Click("CancelLive",Stop);
+ Click("RouteOnce",()=>StartRoute(false));Click("RouteRun",()=>StartRoute(true));Click("CancelRoute",()=>{if(routeOnly)CancelTool();else Stop();});Click("PauseRoute",Pause);
  foreach(var key in new[]{"Dns","Ping","Tls","Http","Net","Port","Families"})Click("Tool"+key,()=>Tool(key));
- Click("ToolCopy",()=>Clipboard.SetText(Box("ToolLog").Text));Click("ToolCancel",CancelAll);
+ Click("ToolCopy",()=>Clipboard.SetText(Box("ToolLog").Text));Click("ToolCancel",CancelTool);
  Get<ComboBox>("RouteSelect").SelectionChanged+=(s,e)=>{int i=Get<ComboBox>("RouteSelect").SelectedIndex;if(i>=0&&!routeOnly)Get<ComboBox>("Select").SelectedIndex=i;};
  Get<ComboBox>("Select").SelectionChanged+=(s,e)=>{if(!routeOnly)Get<ComboBox>("RouteSelect").SelectedIndex=Get<ComboBox>("Select").SelectedIndex;};
- Get<TabControl>("Tabs").SelectionChanged+=(s,e)=>{if(e.OriginalSource==s)Busy();};Busy();
+ Get<TabControl>("Tabs").SelectionChanged+=(s,e)=>{if(e.OriginalSource==s){SwitchTarget();Busy();}};Busy();
  }
  int Page{get{return Get<TabControl>("Tabs").SelectedIndex;}}
  void Busy(){
- bool run=stop!=null,active=run||other!=null||side!=null,live=run&&monitoring;
- bool local=(Page==1&&(!active||live))||(Page==2&&(!active||routeOnly||live))||(Page==3&&(!active||(other!=null&&!routeOnly)));
- foreach(var key in new[]{"Run","Stop","Pause"})Get<Button>(key).Visibility=local?Visibility.Collapsed:Visibility.Visible;
+ bool live=stop!=null,active=live||other!=null;
+ bool site=Page==0,review=Page==10;
+ foreach(var key in new[]{"Run","Stop"})Get<Button>(key).Visibility=site||review?Visibility.Visible:Visibility.Collapsed;
  Get<ComboBox>("Select").Visibility=targets.Count>0?Visibility.Visible:Visibility.Collapsed;
  Get<ComboBox>("RouteSelect").Visibility=targets.Count>0||routeOnly?Visibility.Visible:Visibility.Collapsed;
  Get<TextBlock>("RouteLabel").Visibility=Get<ComboBox>("RouteSelect").Visibility;
- foreach(var k in new[]{"Run","StartLive","RouteOnce","RouteRun","ToolDns","ToolPing","ToolTls","ToolHttp","ToolNet","ToolSlow","ToolPort","ToolFamilies"})Get<Button>(k).IsEnabled=!active;
- Get<Button>("SelectReview").IsEnabled=targets.Count>1;
- foreach(var key in new[]{"QuickReview","FullReview","ViewWire"})Get<Button>(key).IsEnabled=!active;
- Get<Button>("Stop").IsEnabled=active;Get<Button>("Pause").IsEnabled=live||routeOnly;
- Get<Button>("Run").Content=Page==10?"Проверить сайт":Page==1?"Начать наблюдение":Page==2?"Начать MTR":Page==3?"Проверить TCP":"Начать проверку";
+ foreach(var k in new[]{"StartLive","RouteOnce","RouteRun","ToolDns","ToolPing","ToolTls","ToolHttp","ToolNet","ToolSlow","ToolPort","ToolFamilies"})Get<Button>(k).IsEnabled=!active;
+ foreach(var key in new[]{"PriorReview","ViewWire","ReadWire"})Get<Button>(key).IsEnabled=inspect==null;
+ Get<Button>("Run").Content=review?"Начать анализ":"Начать проверку";
+ Get<Button>("Run").IsEnabled=review?inspect==null:side==null;
+ Get<Button>("Stop").IsEnabled=review?inspect!=null:side!=null;
+ Get<Button>("Pause").IsEnabled=live||routeOnly;
+ Get<StackPanel>("LiveOptions").IsEnabled=!live;
  Get<Button>("CancelLive").IsEnabled=live;Get<Button>("PauseLive").IsEnabled=live;
- Get<Button>("CancelRoute").IsEnabled=routeOnly||(run&&cfg.Route);
+ Get<Button>("CancelRoute").IsEnabled=routeOnly||live;
  Get<Button>("PauseRoute").IsEnabled=routeOnly||live;
  Get<Button>("ToolCancel").IsEnabled=other!=null&&!routeOnly;
  Get<Button>("Mark").IsEnabled=Get<Button>("Now").IsEnabled=live&&!paused;
  Get<ComboBox>("RouteSelect").IsEnabled=!routeOnly&&targets.Count>1&&Get<ComboBox>("RouteSelect").ItemsSource==Get<ComboBox>("Select").ItemsSource;
- Box("Target").IsReadOnly=active&&!live||side!=null;
+ Box("Target").IsReadOnly=review?inspect!=null:Page==1?live:site?side!=null:other!=null;
  Get<Button>("Pause").Visibility=Visibility.Collapsed;
- Get<Button>("Run").IsEnabled=(!active||live&&Page==0)&&side==null;
- Get<Button>("Stop").IsEnabled=live?side!=null:active;
  foreach(var k in new[]{"Period","Duration"})Box(k).IsReadOnly=live;
  foreach(var key in new[]{"Pause","PauseLive","PauseRoute"})Get<Button>(key).Content=(routeOnly?routePaused:live&&paused)?"Продолжить":"Пауза";
  }
- void Launch(){if(Page==10){Get<CheckBox>("ReviewOn").IsChecked=true;Start();}else if(Page==1)StartLive();else if(Page==2)StartRoute(true);else if(Page==3)Tool("Port");else Start();}
- void StartLive(){Start(true);}
- void CancelAll(){if(other!=null){other.Cancel();Label("Status","Отмена…");}Stop();}
+ void Launch(){if(Page==10)InspectSite();else if(Page==1)StartLive();else if(Page==2)StartRoute(true);else if(Page==3)Tool("Port");else if(Page==0)ParallelCheck();}
+ void StartLive(){StartMonitoring();}
+ void CancelPage(){if(Page==10){if(inspect!=null)inspect.Cancel();}else if(Page==0&&side!=null)side.Cancel();}
+ void CancelTool(){if(other!=null){other.Cancel();Label("Status","Отмена…");}}
+ void CancelAll(){if(side!=null)side.Cancel();if(inspect!=null)inspect.Cancel();CancelTool();Stop();}
  void RoutePause(){routePaused=!routePaused;Label("Status",routePaused?"Маршрут • пауза":"Измерение маршрута");Busy();}
  Uri OneTarget(){var v=Box("Target").Text.Trim();if(v.Length==0||v.Contains(";"))throw new Exception("Введите один адрес в верхней строке.");return Probe.Parse(v);}
  void FinishOther(string status){other.Dispose();other=null;routeOnly=false;routePaused=false;Busy();Label("Status",status);}
  async void StartRoute(bool continuous){
  if(stop!=null||other!=null)return;
  try{
- var uri=OneTarget();var o=Read();o.Trace=!continuous;bool unlimited=continuous&&On("Endless");var engine=new Route();engine.Changed=line=>UI(()=>Point(uri.Host,"MTR",line));ShowPath(engine);
+ var uri=OneTarget();var o=Read(0);o.Trace=!continuous;bool unlimited=continuous&&On("Endless");var engine=new Route();engine.Changed=line=>UI(()=>Point(uri.Host,"MTR",line));ShowPath(engine);
  routeOnly=true;other=new CancellationTokenSource();var ct=other.Token;
  var select=Get<ComboBox>("RouteSelect");select.ItemsSource=new[]{uri.Host};select.SelectedIndex=0;
  Busy();Box("Mtr").Text="Определяю маршрут…";Label("Status",unlimited?"MTR • до отмены":continuous?"MTR • проходов "+o.Rounds:"Tracert • один проход");
@@ -90,7 +92,7 @@ public partial class App {
  var log=Box("ToolLog");log.Clear();
  try{
  if(key=="Net"){log.Text=Probe.Network();return;}
- var u=OneTarget();var o=Read();int port=443;
+ var u=OneTarget();var o=Read(0);int port=443;
  if(key=="Port"&&(!int.TryParse(Box("Port").Text,out port)||port<1||port>65535))throw new Exception("Введите один номер TCP-порта от 1 до 65535.");
  if(key=="Tls"&&u.Scheme=="http")u=new UriBuilder("https",u.DnsSafeHost).Uri;
  o.Echo=key=="Ping";o.Web=key=="Http";o.Tls=key=="Tls";o.Tcp=key=="Port";o.Dns=true;

@@ -60,7 +60,7 @@ public sealed class Review {
   }
   int code;bool response=int.TryParse(r.Code,out code)&&code>=100&&code<=599;
   if(o.ReviewHttp){
-   line("HTTP",response?"Код "+r.Code+(code>=400?". Проверьте журналы сервиса, права и ограничения частоты.":""):r.WebRequested?"Ответ не получен":"Не проверялся");
+   line("HTTP",response?"Код "+r.Code+(code>=400?". Проверьте журналы сервиса, права и ограничения частоты.":""):r.WebRequested?(r.Stage=="HTTP"?"Ответ не получен":"Пропущен после ошибки "+r.Stage):"Не проверялся");
    if(r.RedirectHost!="")line("Конечный хост",r.RedirectHost+" • отличается от запрошенного. Проверьте штатные перенаправления.");
    alarm|=code==451||r.Stage=="Содержимое"&&!r.Ok;
    checkedAny|=response&&r.Ok;
@@ -117,7 +117,7 @@ public sealed class Review {
  }
 }
 public partial class Result {
- public Review Analysis;
+ public Review Analysis;public bool StandaloneAnalysis;
  public string CertHash="",CertIssuer="",CertError="",RedirectHost="";
  public int BodyBytes,BodyMs,ControlOk,ControlTotal;
  public long BodyLength=-1;

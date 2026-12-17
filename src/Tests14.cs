@@ -20,6 +20,7 @@ public partial class App
         card.Before=new Snapshot{Date="2026-12-16 10:14:30",Ip="192.0.2.80",Dns="7 мс",Ping="1/1",Tcp="20 мс",Tls="45 мс",Http="200"};
         card.Failure=new Snapshot{Date="2026-12-16 10:15:00",Ip="192.0.2.80",Dns="8 мс",Ping="1/1",Tcp="21 мс",Tls="Тайм-аут",Http="—"};
         card.After=new Snapshot{Date="2026-12-16 10:17:00",Ip="192.0.2.80",Dns="9 мс",Ping="1/1",Tcp="20 мс",Tls="43 мс",Http="200"};
+        card.Interference=new Review{Level=2,Reason="TCP установлен. Ответ на ClientHello не зафиксирован. Сам по себе тайм-аут не доказывает вмешательство."};card.ReviewDate=card.Failure.Date;
         card.Confirmed=card.End.AddSeconds(30);cards.Add(card.Key,card);
         string[] stages={"TLS","Контроль","MTR","HTTP"};
         string[] events={"Истекло время ожидания","Доступны 2 сайта из 2","Узел 2   192.0.2.4 → 192.0.2.5","HTTP 200   •   восстановлено"};

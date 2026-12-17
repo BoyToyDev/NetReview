@@ -18,8 +18,8 @@ public partial class App{
  void SetupTray(){
  icons.Add("gray",Dot(Color.SlateGray));icons.Add("green",Dot(Color.SeaGreen));icons.Add("yellow",Dot(Color.DarkOrange));icons.Add("red",Dot(Color.Firebrick));icons.Add("blue",Dot(Color.RoyalBlue));
  tray=new F.NotifyIcon();IconState("gray","Готово");tray.Visible=true;tray.DoubleClick+=(s,e)=>Show();tray.BalloonTipClicked+=(s,e)=>{Show();Tab(1);};
- var m=new F.ContextMenuStrip();Menu(m,"Открыть NetReview",Show);Menu(m,"Пауза / продолжить",Pause);Menu(m,"Проверить сейчас",Now);Menu(m,"Остановить",CancelAll);m.Items.Add(new F.ToolStripSeparator());
- Menu(m,"Журнал событий",()=>{Show();Tab(1);});Menu(m,"Сохранить текущий отчёт",()=>{Show();Export(last);});Menu(m,"Папка отчётов",()=>{var f=Data.Full(Box("Folder").Text);if(System.IO.Directory.Exists(f))System.Diagnostics.Process.Start("explorer.exe","\""+f+"\"");else Show();});
+ var m=new F.ContextMenuStrip();Menu(m,"Открыть NetReview",Show);Menu(m,"Пауза / продолжить",Pause);Menu(m,"Проверить сейчас",Now);Menu(m,"Остановить наблюдение",Stop);m.Items.Add(new F.ToolStripSeparator());
+ Menu(m,"Журнал событий",()=>{Show();Tab(1);});Menu(m,"Сохранить отчёт наблюдения",()=>{Show();var current=Current();Export(current==null?null:current.Latest);});Menu(m,"Папка отчётов",()=>{var f=Data.Full(Box("Folder").Text);if(System.IO.Directory.Exists(f))System.Diagnostics.Process.Start("explorer.exe","\""+f+"\"");else Show();});
  Menu(m,"Тишина на час / вернуть звук и уведомления",()=>{quiet=quiet>DateTime.Now?DateTime.MinValue:DateTime.Now.AddHours(1);Label("Status",quiet>DateTime.Now?"Уведомления отключены на час":"Уведомления включены");});
  m.Items.Add(new F.ToolStripSeparator());Menu(m,"Выход",()=>{exit=true;w.Close();});tray.ContextMenuStrip=m;
  }

@@ -118,6 +118,8 @@ public partial class App {
     Report20("Для техподдержки","Неполные данные. Замеры сеанса недоступны в истории.\r\n"+(cfg==null?"":"Заданный интервал "+cfg.Period+" с\r\n")+String.Join("\r\n\r\n",current.Select(x=>x.Support19(x.Mtr19(true)))));return;
    }
    var text=await Task.Run(()=>View20.Views("",Pack20(file,session)).Single(x=>x.Site==c.Site).Support());
+   var notes=Cases19(session.Rows).Where(x=>x.Site==c.Site&&x.Interference!=null).OrderBy(x=>x.Start).Select(x=>"Анализ ТСПУ   •   "+x.ReviewDate+"\r\n"+x.Interference.Text()).ToList();
+   if(notes.Count>0)text+="\r\n"+String.Join("\r\n\r\n",notes);
    if(!exit)Report20("Для техподдержки • все сбои выбранного сайта за сеанс",text);
   }catch(Exception ex){if(!exit)Error(ex);}
  }

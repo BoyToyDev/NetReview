@@ -10,7 +10,7 @@ using F=System.Windows.Forms;
 using D=Microsoft.Win32;
 public partial class App {
  DataGrid Grid{get{return Get<DataGrid>("Grid");}}
- void Delete(bool all){if(!File.Exists(dbpath))return;if(side!=null||stop!=null)throw new Exception("Сначала остановите наблюдение.");
+ void Delete(bool all){if(!File.Exists(dbpath))return;if(side!=null||stop!=null||inspect!=null)throw new Exception("Сначала остановите наблюдение.");
  if(opened!=dbpath)throw new Exception("Обновите историю.");
  string where=all?"":" WHERE id IN ("+String.Join(",",SelectedRows().SelectMany(x=>x.Rows).Select(r=>r.Id))+")";
  if(MessageBox.Show(w,(all?"Удалить ВСЕ записи, включая скрытые фильтром?":"Удалить выбранные строки со всеми входящими замерами?")+"\n"+dbpath+"\nОтдельные отчёты и дампы останутся на диске.","Очистка истории",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -22,7 +22,7 @@ public partial class App {
  void Export(Result r){if(r==null)throw new Exception("Пока нет результатов.");
  string folder=Data.Full(Box("Folder").Text);Directory.CreateDirectory(folder);
  var d=new D.SaveFileDialog{InitialDirectory=folder,FileName=ReportName(r),Filter="HTML|*.html|JSON|*.json|TXT|*.txt|CSV|*.csv",FilterIndex=Get<ComboBox>("Format").SelectedIndex+1};if(d.ShowDialog(w)==true){Data.Write(d.FileName,Data.Export(r,new[]{"HTML","JSON","TXT","CSV"}[d.FilterIndex-1]));Label("Status","Сохранено   "+d.FileName);}}
- void OpenRecord(Result r){if(stop!=null||side!=null){Box("Preview").Text=r.Report();return;}last=r;CheckBegin20();CheckEnd20(r);ShowReview(r,null);ColorResult(r);Box("Details").Text=r.Report();Box("Mtr").Text=r.Route;Label("Summary","Из истории   ·   "+r.Date);Tab(0);}
+ void OpenRecord(Result r){if(stop!=null||side!=null){Box("Preview").Text=r.Report();return;}last=r;ClearSiteList();CheckBegin20();CheckEnd20(r);ColorResult(r);Box("Details").Text=r.Report();Box("Mtr").Text=r.Route;Label("Summary","Из истории   ·   "+r.Date);Tab(0);}
  void Browse(string name,string url){Click(name,()=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true}));}
  void Files(){
  Click("Save",()=>{if(last==null)throw new Exception("Нет результата.");using(var db=new Store(dbpath))SaveMeasurement(db,last,On("ReviewKeep"));Label("Status","Записано в историю");});
@@ -31,7 +31,7 @@ public partial class App {
  Get<TabControl>("Tabs").SelectionChanged+=(s,e)=>{if(e.OriginalSource==s&&Get<TabControl>("Tabs").SelectedIndex==5)Reload(false);};
  Box("Search").TextChanged+=(s,e)=>FilterHistory();
  Click("View",View19);Grid.MouseDoubleClick+=(s,e)=>Safe(View19);
- Click("Again",()=>{var r=Selected().First();if(!String.IsNullOrEmpty(r.Profile)){var o=Data.Read<Options>(r.Profile);o.Database=Box("Database").Text;o.Folder=Box("Folder").Text;o.Auto=false;o.Db=false;o.Ip=false;Apply(o);}Box("Target").Text=r.Target;Tab(0);Label("Status","Проверьте параметры и нажмите «Начать»");});
+ Click("Again",()=>{var r=Selected().First();Tab(0);if(!String.IsNullOrEmpty(r.Profile)){var o=Data.Read<Options>(r.Profile);o.Database=Box("Database").Text;o.Folder=Box("Folder").Text;o.Auto=false;o.Db=false;o.Ip=false;Apply(o,true);}Box("Target").Text=r.Target;Tab(0);Label("Status","Проверьте параметры и нажмите «Начать»");});
  Click("HistoryExport",Export19);
  Click("Import",ExportSession20);
  Click("Compare",()=>{var a=SelectedRows();if(a.Count<2)throw new Exception("Выделите несколько строк с Ctrl.");Report20("Сравнение измерений","Начало / ресурс / режим / замеры / сбои / успех / сеть\r\n\r\n"+String.Join("\r\n\r\n",a.Select(r=>String.Join("   ·   ",r.Начало,r.Ресурс,r.Режим,r.Замеров,r.Сбоев,r.Успех,r.Сеть))));});
@@ -40,8 +40,8 @@ public partial class App {
  Click("Compact",()=>{if(File.Exists(dbpath)){using(var db=new Store(dbpath))db.Run("VACUUM");Refresh();}});
  Click("ChooseFolder",()=>{using(var f=new F.FolderBrowserDialog())if(f.ShowDialog()==F.DialogResult.OK)Box("Folder").Text=f.SelectedPath;});
  Click("ChooseDb",()=>{var d=new D.OpenFileDialog{Filter="База NetReview|*.db",CheckFileExists=false};if(d.ShowDialog(w)==true)Box("Database").Text=d.FileName;});
- Click("WriteProfile",()=>{var f=SaveAs("Profile.json","Профиль|*.json");if(f!=null){var o=Read();o.Target=String.Join("; ",o.Target.Split(';').Select(t=>Probe.Parse(t).GetLeftPart(UriPartial.Path)));Data.Write(f,Data.Json(o));}});
- Click("LoadProfile",()=>{var f=Open("Профиль|*.json");if(f!=null){var o=Data.Read<Options>(File.ReadAllText(f));o.Folder=Box("Folder").Text;o.Database=Box("Database").Text;o.Db=o.Auto=o.Ip=false;Apply(o);Tab(0);}});
+ Click("WriteProfile",()=>{var f=SaveAs("Profile.json","Профиль|*.json");if(f!=null){var o=Read();o.Target=String.Join("; ",o.Target.Split(new[]{';'},StringSplitOptions.RemoveEmptyEntries).Select(t=>Probe.Parse(t).GetLeftPart(UriPartial.Path)));Data.Write(f,Data.Json(o));}});
+ Click("LoadProfile",()=>{var f=Open("Профиль|*.json");if(f!=null){var o=Data.Read<Options>(File.ReadAllText(f));o.Folder=Box("Folder").Text;o.Database=Box("Database").Text;o.Db=o.Auto=o.Ip=o.InspectIp=o.LiveIp=o.InspectControls=o.LiveControls=o.LiveAuto=false;Tab(0);Apply(o);}});
  Click("TestNote",()=>Notify("NetReview","Уведомления работают"));
  Click("OpenPcap",()=>{var f=Open("Дамп|*.pcap;*.pcapng;*.cap");if(f!=null)Box("A").Text=f;});
  Click("OpenPcap2",()=>{var f=Open("Дамп|*.pcap;*.pcapng;*.cap");if(f!=null)Box("B").Text=f;});

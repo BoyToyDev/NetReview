@@ -38,7 +38,6 @@ static class Evidence {
 }
 public partial class App {
  readonly Dictionary<int,Button> sections=new Dictionary<int,Button>();
- MonitorItem graphTarget;
  void Navigation18(){
   var stack=Get<StackPanel>("Navigation");
   Action<string> group=title=>{
@@ -75,34 +74,34 @@ public partial class App {
   }};
   Get<TabControl>("Tabs").SelectionChanged+=(s,e)=>{if(s==e.OriginalSource)active();};active();
  }
- async Task<List<Result>> ReadPrior(Options o,string url){
-  if(!o.ReviewOn||!(o.ReviewPast||o.ReviewNetworks))return new List<Result>();
+ async Task<List<Result>> ReadPrior(Options o,string url,long before=0){
+  if(!o.ReviewOn||!(o.ReviewPast||o.ReviewNetworks||o.ReviewRepeat))return new List<Result>();
   try{var file=Data.Full(o.Database);if(!File.Exists(file))return new List<Result>();return await Task.Run(()=>{
    using(var db=new Store(file)){
     var key=("\"Target\":"+Data.Json(url)).Replace("'","''");
-    return db.Run("SELECT id,body FROM netreview WHERE instr(body,'"+key+"')>0 ORDER BY id DESC LIMIT 250")
-     .Where(x=>x.Target==url).Select(x=>new Result{Date=x.Date,Target=x.Target,Ok=x.Ok,Known=x.Known,Ip=x.Ip,External=x.External,
+    return db.Run("SELECT id,body FROM netreview WHERE "+(before>0?"id<"+before+" AND ":"")+"instr(body,'"+key+"')>0 ORDER BY id DESC LIMIT 250")
+     .Where(x=>x.Target==url).Select(x=>new Result{Stage=x.Stage,ErrorKind=x.ErrorKind,Code=x.Code,BodyStarted=x.BodyStarted,BodyComplete=x.BodyComplete,Date=x.Date,Target=x.Target,Ok=x.Ok,Known=x.Known,Ip=x.Ip,External=x.External,
       WebRequested=x.WebRequested,TlsRequested=x.TlsRequested,HasQuery=x.HasQuery,RedirectHost=x.RedirectHost,CertHash=x.CertHash,BodyBytes=x.BodyBytes,BodyMs=x.BodyMs,Session=x.Session}).ToList();
    }
-  });}catch(Exception e){Log("История для анализа недоступна • "+e.Message);return new List<Result>();}
+  });}catch(Exception e){Label("Status","История для анализа недоступна • "+e.Message);return new List<Result>();}
  }
  static void SaveMeasurement(Store store,Result r,bool keep){
-  var review=r.Analysis;
-  try{if(!keep)r.Analysis=null;store.Save(r);}finally{r.Analysis=review;}
+  var review=r.Analysis;var evidence=r.Card==null?null:r.Card.Interference;
+  try{if(!keep){r.Analysis=null;if(r.Card!=null)r.Card.Interference=null;}store.Save(r);}finally{r.Analysis=review;if(r.Card!=null)r.Card.Interference=evidence;}
  }
- void TrackReview(MonitorItem t,Result r,Options o,bool live,bool wasDown){
+ void TrackReview(MonitorItem t,Result r,Options o,bool wasDown){
 
-  if(live&&!wasDown&&t.Detector.Down)t.Incidents++;
-  if(live&&wasDown&&!t.Detector.Down&&r.Card!=null){
+  if(!wasDown&&t.Detector.Down)t.Incidents++;
+  if(wasDown&&!t.Detector.Down&&r.Card!=null){
    var span=r.Card.End-r.Card.Start;t.Downtime+=span;if(t.Longest<span)t.Longest=span;
+  }
+  if(o.ReviewSave&&!o.Auto&&!wasDown&&t.Detector.Down){
+   try{WriteReport(r,o);}catch(Exception e){Log("Не удалось сохранить отчёт сбоя • "+e.Message);}
   }
   if(r.Analysis==null)return;
   if(r.Analysis.Level>=2)t.Alerts++;
   if(o.ReviewNotify&&r.Analysis.Level>=3&&t.PreviousLevel<3)Notify(t.U.Host+" • сетевые аномалии",Review.Levels[r.Analysis.Level]);
   t.PreviousLevel=r.Analysis.Level;
-  if(o.ReviewSave&&!o.Auto&&(live?!wasDown&&t.Detector.Down:!r.Ok&&r.Known)){
-   try{WriteReport(r,o);}catch(Exception e){Log("Не удалось сохранить отчёт сбоя • "+e.Message);}
-  }
  }
  Brush LevelInk(int n){
   int theme=Get<ComboBox>("Theme").SelectedIndex;
@@ -110,65 +109,5 @@ public partial class App {
   if(n<=0)return PaintKey("Muted");
   if(dark)return n==1?Brushes.Turquoise:n==2?Brushes.Gold:n==3?Brushes.Orange:Brushes.LightSalmon;
   return n==1?Brushes.DarkGreen:n==2?Brushes.DarkGoldenrod:n==3?Brushes.Chocolate:Brushes.Firebrick;
- }
- static Brush Grade(int n){
-  return n<1?Brushes.SlateGray:n==1?Brushes.Teal:n==2?Brushes.Goldenrod:n==3?Brushes.DarkOrange:Brushes.IndianRed;
- }
- void PaintReviewGraph(){
-  var c=Get<Canvas>("ReviewGraph");c.Children.Clear();if(graphTarget==null)return;
-  var bins=graphTarget.Series.Bins;
-  double width=c.ActualWidth/Math.Max(1,bins.Count);int i=0;
-  DateTimeOffset a,b;if(bins.Count>0&&DateTimeOffset.TryParse(bins.First().First,out a)&&DateTimeOffset.TryParse(bins.Last().Last,out b))Axis20(c,a.UtcDateTime,b.UtcDateTime);
-  foreach(var bin in bins){
-   var mark=new System.Windows.Shapes.Rectangle{Height=8+6*Math.Max(0,bin.Highest),Width=Math.Max(1,width-1),Fill=Grade(bin.Highest),
-    ToolTip=bin.First+" — "+bin.Last+"\nАномалий "+bin.Anomalies+" из "+bin.Count};
-   Canvas.SetLeft(mark,width*i++);Canvas.SetBottom(mark,18);c.Children.Add(mark);
-  }
- }
- void ShowReview(Result r,MonitorItem t){
-  graphTarget=t;PaintReviewGraph();var a=r.Analysis;
-  Label("ReviewTarget",r.Target+"    •    "+r.Date);
-  Label("ReviewLevel",a==null?"Нет сохранённой оценки":Review.Levels[Math.Max(0,Math.Min(4,a.Level))]);
-  Get<TextBlock>("ReviewLevel").Foreground=LevelInk(a==null?0:a.Level);
-  string stats="";
-  if(t!=null&&a!=null){
-   var open=t.Detector.Down&&t.Pending!=null?t.Pending.Latest-t.Pending.Start:TimeSpan.Zero;
-   stats="Период "+Incident.Duration(t.LastMeasurement-t.FirstMeasurement)+"    •    замеров "+t.Total+"    •    с аномалиями "+t.Alerts+"    •    сбоев "+t.Incidents+"    •    суммарно "+Incident.Duration(t.Downtime+open)+"    •    самый долгий "+Incident.Duration(open>t.Longest?open:t.Longest);
-  }
-  Label("ReviewCounts",stats);
-  RefreshLog(Box("ReviewText"),a==null?"Оценка отключена или отсутствует в этой записи. Для нового анализа нажмите «Проверить сайт».":a.Reason+"\r\n\r\n"+a.Evidence);
- }
- void ShowCaptureReview(){
-  if(Page!=10)return;
-  var files=shown.Where(x=>x.Source=="A"||x.Source=="B").ToList();
-  if(!files.Any()){Label("Status","Сначала разберите файл в разделе «Дампы».");return;}
-  graphTarget=null;PaintReviewGraph();Label("ReviewTarget","Локальные файлы A / B • отдельно от проверки сайта");
-  var b=new StringBuilder();
-  if(On("ReviewPackets"))foreach(var f in files.Take(100))b.AppendLine(f.ToString()+"\r\n"+f.Summary()+"\r\n");
-  if(On("ReviewPairs")&&files.Any(f=>f.Source=="B"))b.AppendLine(Evidence.Pairs(files.Where(x=>x.Source=="A"),files.Where(x=>x.Source=="B")));
-  bool anomaly=On("ReviewPackets")&&files.Any(f=>f.Conflict||f.ResetAfter||f.OddFrame>0||f.AlertSeen);
-  Label("ReviewLevel",anomaly?"Обнаружены аномалии":"Анализ сохранённых соединений");
-  Get<TextBlock>("ReviewLevel").Foreground=LevelInk(anomaly?2:0);
-  Label("ReviewCounts","Соединений "+files.Count+" • показано до 100. По дампу нельзя установить участие ТСПУ.");
-  Box("ReviewText").Text=b.Length>0?b.ToString():"Включите «Данные дампов» или разберите два файла для сопоставления.";
- }
- void Setup18(){
-  Navigation18();
-  Get<ComboBox>("Mode").SelectionChanged+=(s,e)=>{
-   int mode=Get<ComboBox>("Mode").SelectedIndex;
-   if(loading||mode==2)return;
-   foreach(var key in new[]{"ReviewBody","ReviewSpeed","ReviewNetworks","ReviewPackets","ReviewPairs"})Get<CheckBox>(key).IsChecked=mode==1;
-  };
-  Click("SelectReview",()=>{var list=Get<ComboBox>("Select");if(list.Items.Count>0)list.SelectedIndex=(list.SelectedIndex+1)%list.Items.Count;});
-  Click("ChecksReview",()=>Tab(0));Click("ReadWire",()=>Tab(4));Click("ViewWire",ShowCaptureReview);
-  Click("PriorReview",()=>Tab(5));Click("CopyReview",()=>Clipboard.SetText(Box("ReviewText").Text));
-  Get<Canvas>("ReviewGraph").SizeChanged+=(s,e)=>PaintReviewGraph();
-  foreach(var full in new[]{false,true})Click(full?"FullReview":"QuickReview",()=>{
-   foreach(var key in new[]{"ReviewDns","ReviewTcp","ReviewTls","ReviewHttp","ReviewCert","ReviewRepeat","ReviewPast","ReviewControl"})Get<CheckBox>(key).IsChecked=true;
-   foreach(var key in new[]{"ReviewBody","ReviewSpeed","ReviewNetworks","ReviewPackets","ReviewPairs"})Get<CheckBox>(key).IsChecked=full;
-   Get<ComboBox>("Mode").SelectedIndex=full?1:0;
-   Get<CheckBox>("ReviewOn").IsChecked=true;
-   Label("Status",(full?"Полная":"Быстрая")+" оценка выбрана. Нажмите «Проверить сайт».");
-  });
  }
 }

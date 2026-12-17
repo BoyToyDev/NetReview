@@ -52,10 +52,11 @@ public partial class App {
   var similar=Cases19(saved).Count(x=>x.Site==c.Site&&x.Stage==c.Stage&&x.Start<c.Start&&x.Start>=c.Start.AddDays(-1));
   string normal=c.Stage=="TLS"&&prior.Count>0?"\r\nОбычно TLS   "+prior.Average(r=>r.TlsMs).ToString("F0")+" мс   •   успешных замеров до сбоя "+prior.Count:"";
   if(similar>0)normal+="\r\nЗа предыдущие сутки на этом этапе уже было сбоев   "+similar;
-  return c.Brief()+"\r\n\r\n"+c.Comparison()+normal+"\r\n"+c.Mtr19(false)+(String.IsNullOrEmpty(c.Control)?"":"\r\n"+c.Control);
+  string review=c.Interference==null?"":"\r\nАнализ ТСПУ   •   "+Review.Levels[Math.Max(0,Math.Min(4,c.Interference.Level))]+"\r\n"+c.Interference.Reason;
+  return c.Brief()+"\r\n\r\n"+c.Comparison()+normal+review+"\r\n"+c.Mtr19(false)+(String.IsNullOrEmpty(c.Control)?"":"\r\n"+c.Control);
  }
  string Technical19(IncidentCard c){
-  return c.FirstError+"\r\n"+c.Changes+"\r\n"+Snapshot.Compare(c.Before,c.Failure,c.After);
+  return (c.Interference==null?"":"Анализ ТСПУ   •   "+c.ReviewDate+"\r\n"+c.Interference.Text()+"\r\n\r\n")+c.FirstError+"\r\n"+c.Changes+"\r\n"+Snapshot.Compare(c.Before,c.Failure,c.After);
  }
  void Display19(){
   var c=Chosen;foreach(string k in new[]{"CopyCard","Support","CaseExport","ToSession"})Get<Button>(k).IsEnabled=c!=null;
@@ -75,7 +76,7 @@ public partial class App {
   string body;
   if(dialog.FilterIndex==1){
    var table=String.Join("",c.Comparison().Split('\n').Take(6).Select(line=>"<tr>"+String.Join("",System.Text.RegularExpressions.Regex.Split(line.Trim(),@"\s{2,}").Select(v=>"<td>"+WebUtility.HtmlEncode(v)+"</td>"))+"</tr>"));
-   body="<!doctype html><html lang='ru'><meta charset=utf-8><title>NetReview</title><style>body{font:16px Segoe UI,sans-serif;color:#19324b;margin:4% auto;max-width:950px}table{border-collapse:collapse;width:100%}td{padding:10px;border-bottom:1px solid #d6e2ee}tr:first-child{background:#edf4fd;font-weight:bold}pre{font:inherit;white-space:pre-wrap;line-height:1.6}</style><h2>NetReview · Инцидент</h2><pre>"+WebUtility.HtmlEncode(c.Brief())+"</pre><table>"+table+"</table><pre>"+WebUtility.HtmlEncode(c.Mtr19(false)+"\r\n"+c.Control)+"</pre></html>";
+   body="<!doctype html><html lang='ru'><meta charset=utf-8><title>NetReview</title><style>body{font:16px Segoe UI,sans-serif;color:#19324b;margin:4% auto;max-width:950px}table{border-collapse:collapse;width:100%}td{padding:10px;border-bottom:1px solid #d6e2ee}tr:first-child{background:#edf4fd;font-weight:bold}pre{font:inherit;white-space:pre-wrap;line-height:1.6}</style><h2>NetReview · Инцидент</h2><pre>"+WebUtility.HtmlEncode(c.Brief())+"</pre><table>"+table+"</table><pre>"+WebUtility.HtmlEncode(c.Mtr19(false)+"\r\n"+c.Control+(c.Interference==null?"":"\r\nАнализ ТСПУ • "+c.Interference.Text()))+"</pre></html>";
   }else if(dialog.FilterIndex==3)body=Data.Json(c);
   else body=Overview19(c)+"\r\n\r\n"+Windows19(c)+"\r\n\r\n"+Technical19(c)+"\r\n\r\n"+Chronology(c);
   Data.Write(dialog.FileName,body);

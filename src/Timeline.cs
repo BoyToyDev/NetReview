@@ -9,6 +9,7 @@ public partial class IncidentCard
 {
     public string Key="", Site="", Stage="", FirstError="", Address="", Control="", Note="", Changes="";
     public DateTime Start,Latest,End,Confirmed,Attempt;public Snapshot Candidate;public string Session="";
+    public Review Interference;public string ReviewDate="";
     public int Failed;public Snapshot Before,Failure,After;
     public string Text(){return Brief()+"\r\n\r\nСравнение замеров\r\n"+Comparison()+"\r\n"+Control+"\r\n"+Changes;}
     public override string ToString(){return Start.ToLocalTime().ToString("dd.MM HH:mm:ss")+"   "+Site+"   "+(End==default(DateTime)?"• нет подтверждения":"• восстановлено");}
@@ -46,6 +47,9 @@ public partial class App
         if(c.Changes.Length>4000)c.Changes=c.Changes.Substring(c.Changes.Length-4000);
         if((r.Event??"").Contains("Проблема замечена"))c.Note=(c.Note+"\r\n"+r.Event).Trim();
         if(c.Note.Length>2000)c.Note=c.Note.Substring(c.Note.Length-2000);
+        if(!r.Ok&&r.Analysis!=null&&(c.Interference==null||r.Analysis.Level>=c.Interference.Level)){
+            c.Interference=r.Analysis;c.ReviewDate=r.Date;
+        }
         if(!r.Ok){c.Candidate=null;c.Attempt=default(DateTime);}
         else if(wasDown&&c.Candidate==null){c.Attempt=at;c.Candidate=Snapshot.Take(r);}
         if(wasDown&&!t.Detector.Down){c.End=c.Attempt;c.After=c.Candidate;c.Confirmed=at;c.Candidate=null;}

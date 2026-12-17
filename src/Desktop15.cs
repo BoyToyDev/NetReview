@@ -64,7 +64,7 @@ public partial class App {
   try{
    Label("UpdateInfo","Проверяю выпуски на GitHub…");
    using(var wc=new WebClient()){
-    wc.Headers["User-Agent"]="NetReview/2.0.0";
+    wc.Headers["User-Agent"]="NetReview/2.0.1";
     var job=wc.DownloadStringTaskAsync("https://api.github.com/repos/BoyToyDev/NetReview/releases/latest");
     if(await Task.WhenAny(job,Task.Delay(8000))!=job){wc.CancelAsync();throw new TimeoutException("GitHub не ответил за 8 секунд");}
     var tag=(string)Data.Read<Dictionary<string,object>>(await job)["tag_name"];

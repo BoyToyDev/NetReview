@@ -84,7 +84,7 @@ public partial class App {
   if(!slow.Contains("только основной цели   1"))throw new Exception("slow internet");
   var cfg20=new Options{UseControls=true,ControlUrls="https://example.com;https://example.net"};
   if(ParseGroup(cfg20,new List<Uri>{new Uri("https://example.org/")}).Count!=2)throw new Exception("controls");
-  var fake=new MonitorItem{U=new Uri("https://example.org/"),Route="MTR   2"};
+  var fake=new SiteCheck{U=new Uri("https://example.org/"),Route="MTR   2"};
   fake.Journal="DNS   192.0.2.80\r\nPing   1/10\r\n";RenderLive(fake);
   if(!Box("Details").Text.Contains("1/10")||!Box("Details").Text.Contains("MTR"))throw new Exception("live output");
   var marker=new Result{Ok=false,Known=true,Target="https://example.org/",Stage="TLS",TcpConnected=true,TlsRequested=true,WebRequested=true,ErrorKind="TimedOut"};

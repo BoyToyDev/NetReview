@@ -20,7 +20,7 @@ public partial class App {
    Rows=source.ToList();var a=Rows.Last();var b=Rows.First();Key=Key19(b);
    Событие=a.Event;IP=a.Ip;Начало=a.Date;Ресурс=String.Join(", ",Rows.Select(r=>r.Target).Distinct());
    Live=Rows.Count>1||a.Monitoring||Rows.Any(x=>x.Card!=null);
-   Режим=detail?a.State+" • "+a.Stage+" "+a.Code:Live?"Наблюдение":a.RunMode==1?"Полная":a.RunMode==2?"Выборочная":a.RunMode<0?"Разовая":"Быстрая";
+   Режим=detail?a.State+" • "+a.Stage+" "+a.Code:Live?"Наблюдение":a.StandaloneAnalysis?"Анализ ТСПУ":a.RunMode==1?"Полная":a.RunMode==2?"Выборочная":a.RunMode<0?"Разовая":"Быстрая";
    Длительность=Live&&!detail?Incident.Duration(Stamp(b)-Stamp(a)):a.Ms+" мс";
    Замеров=Rows.Count;Ошибок=Rows.Count(x=>x.Known&&!x.Ok);Сбоев=Cases19(Rows).Count;
    int known=Rows.Count(x=>x.Known);Успех=known==0?"—":((double)(known-Ошибок)/known).ToString("P1");
@@ -29,7 +29,7 @@ public partial class App {
  }
  static List<IncidentCard> Cases19(IEnumerable<Result> rs){return rs.Where(x=>x.Card!=null).GroupBy(x=>x.Card.Key).Select(g=>g.OrderByDescending(x=>x.Card.Latest).First().Card).ToList();}
  static Result Light(Result r){
-  return new Result{Id=r.Id,Date=r.Date,Target=r.Target,State=r.State,Stage=r.Stage,External=r.External,Ip=r.Ip,Session=r.Session,Comment=r.Comment,Event=r.Event,Code=r.Code,Ms=r.Ms,Ok=r.Ok,Known=r.Known,WebRequested=r.WebRequested,Monitoring=r.Monitoring,RunMode=r.RunMode,TcpMs=r.TcpMs,TlsMs=r.TlsMs,Avg=r.Avg,PingSent=r.PingSent,PingReceived=r.PingReceived,Card=r.Card};
+  return new Result{Id=r.Id,Date=r.Date,Target=r.Target,State=r.State,Stage=r.Stage,External=r.External,Ip=r.Ip,Session=r.Session,Comment=r.Comment,Event=r.Event,Code=r.Code,Ms=r.Ms,Ok=r.Ok,Known=r.Known,StandaloneAnalysis=r.StandaloneAnalysis,WebRequested=r.WebRequested,Monitoring=r.Monitoring,RunMode=r.RunMode,TcpMs=r.TcpMs,TlsMs=r.TlsMs,Avg=r.Avg,PingSent=r.PingSent,PingReceived=r.PingReceived,Card=r.Card};
  }
  static List<Result> Load19(string file,long after=0){
   var list=new List<Result>();if(!File.Exists(file))return list;
